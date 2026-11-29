@@ -59,7 +59,7 @@ test("each printed part is an object on a plate of its own, made of it and its i
     // With printer and filament settings (without them, Bambu Studio takes it for an old project and loads one plate).
     const config = JSON.parse(strFromU8(files["Metadata/project_settings.config"]));
     assert.equal(config.printer_model, "Bambu Lab P1S");
-    assert.equal(config.filament_colour.length, bambu.AMS_SLOTS);
+    assert.equal(config.filament_colour.length, 4);
     assert.equal(config.wipe_tower_x.length, 2);
     assert.match(strFromU8(files["3D/3dmodel.model"]), new RegExp(`<metadata name="Application">BambuStudio-${config.version}</metadata>`));
     // The base with its text, picture and stamp; the lid alone.
@@ -116,7 +116,7 @@ test("case parts are in filament 1 and inlays in one per colour, or the one thei
   design = decorated({ text: { filament: "6" } });
   kernel.scope(() => {
     const [shapes] = buildParts(design, { log: quiet });
-    assert.match(bambu.project(design, shapes).warnings.join("\n"), /main\.base's plate uses filament 6: an AMS has 4/);
+    assert.match(bambu.project(design, shapes).warnings.join("\n"), /main\.base's plate uses filament 6: the Bambu Lab P1S has 4/);
   });
   design = decorated({ text: { filament: "red" } });
   kernel.scope(() => {
@@ -157,5 +157,38 @@ test("a part of hundreds of thousands of triangles (a big picture's) goes in the
     const { meshes } = read(made.bytes);
     const [, tris] = Object.values(meshes)[0];
     assert.ok(tris.length > 200000, `${tris.length} triangles`);
+  });
+});
+
+test("a design for the H3C gets its bed, its eight filaments and its settings", () => {
+  const design = decorated({ text: { filament: "8" } });
+  design.printer = "H3C";
+  // (Kept in the design file, but only when it isn't the default.)
+  assert.equal(design.to_dict().printer, "H3C");
+  assert.equal(Design.from_dict(design.to_dict()).printer, "H3C");
+  assert.equal(decorated().to_dict().printer, undefined);
+  assert.throws(() => Design.from_dict({ ...design.to_dict(), printer: "X9" }), /No printer .X9. \(known: P1S, H3C\)/);
+  kernel.scope(() => {
+    const [shapes] = buildParts(design, { log: quiet });
+    const made = bambu.project(design, shapes);
+    assert.deepEqual(made.warnings, []);
+    const { files, plates, items } = read(made.bytes);
+    const config = JSON.parse(strFromU8(files["Metadata/project_settings.config"]));
+    assert.equal(config.printer_model, "Bambu Lab H3C");
+    assert.equal(config.filament_colour.length, 8);
+    assert.deepEqual(config.wipe_tower_x, ["269.657", "269.657"]);
+    // Its 330 x 320mm plates, side by side.
+    const at = new Map(items.map(([id, a]) => [id, a]));
+    assert.deepEqual(at.get(plates[0][0]).slice(0, 2), [165, 160]);
+    assert.deepEqual(at.get(plates[1][0]).slice(0, 2), [396 + 165, 160]);
+    // Each plate says which nozzle each filament uses.
+    const settings = strFromU8(files["Metadata/model_settings.config"]);
+    assert.match(settings, /key="filament_maps" value="1 1 1 1 1 1 1 1"/);
+    assert.match(settings, /key="filament_map_mode" value="Auto For Match"/);
+  });
+  design.cases[0].decorations.front.text.filament = "9";
+  kernel.scope(() => {
+    const [shapes] = buildParts(design, { log: quiet });
+    assert.match(bambu.project(design, shapes).warnings.join("\n"), /uses filament 9: the Bambu Lab H3C has 8/);
   });
 });

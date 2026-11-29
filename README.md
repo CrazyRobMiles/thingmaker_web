@@ -114,11 +114,14 @@ Build output goes to `output/<design file name>/`:
   (AMS slot) its text or picture's **filament** setting gives - for a
   picture in several colours, one number for each of its colours in turn
   (e.g. `2 3 4`). Without that, each colour gets a filament of its own
-  from 2 up, so inlays of the same colour share one. A plate that needs
-  more than an AMS's 4 filaments, or a part too big for a 256mm bed (X1,
-  P1, A1), is a warning. The project is set up for a P1S with a 0.4mm
-  nozzle and four PLA filaments (`lib/bambu-settings.js`); change the
-  printer and filaments in Bambu Studio as usual. Each Build replaces this
+  from 2 up, so inlays of the same colour share one. The project is set up
+  for the design's **Printer** (in the design's properties; `printer` in
+  the file): a Bambu Lab **P1S** (the default: a 256mm bed and an AMS of
+  four PLA filaments) or **H3C** (a 330 x 320mm bed and eight), each with a
+  0.4mm nozzle and 0.20mm layers (`lib/bambu-settings.js`); change the
+  filaments and settings in Bambu Studio as usual. A plate that needs more
+  filaments than the printer has, or a part too big for its bed, is a
+  warning. Each Build replaces this
   file, so save a project you've changed in the slicer under another name.
 - `assembled/<part>.stl` holds each part where it sits in the assembled design.
 - `design.json` is the design as built; `manifest.json` records each part's

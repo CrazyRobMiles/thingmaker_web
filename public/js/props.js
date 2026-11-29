@@ -157,6 +157,9 @@ export function renderProps(container, ctx) {
 function designProps(form, ctx) {
   form.heading("Design");
   form.row("Name", form.line(ctx.design.name, (t) => ctx.change({ op: "rename_design", name: t })));
+  const printers = ctx.meta.printers || ["P1S"];
+  form.row("Printer", form.combo(printers, ctx.design.printer || printers[0], (v) => ctx.change({ op: "set_printer", printer: v }, false)),
+    "The Bambu Lab printer Build's Bambu Studio project (print/<design name>.3mf) is set up for: its bed, filaments and settings");
   form.note("Start with Add case. Click a case surface to select it (hide Lids to reach the inside), then right-click it to " +
     "add a device or a subassembly. Drag them to move them; arrow keys nudge, R rotates. Join cases with Add hinge. Build " +
     "(F5) makes the STL files. Devices are built into thingmaker; subassemblies are made from STL files with File > New " +
