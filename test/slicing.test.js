@@ -86,3 +86,13 @@ test("a MusicBox case at any size, and a wordsearch's separator, make clean STL 
   design.relayout();
   assertClean(design, "a wordsearch");
 });
+
+test("a big picture in several colours leaves its plate clean where its colours' pockets meet", () => {
+  // (Cut one colour at a time, two pockets meeting at a corner pinched the
+  // plate between them to an edge here.)
+  const file = path.join(path.dirname(path.dirname(new URL(import.meta.url).pathname.replace(/^\/(\w:)/, "$1"))), "images", "Pen F.png");
+  const design = new Design({ cases: [new CaseSpec("f", { style: "Frame", frame_type: "simple", height: 5.0, wall_thickness: 3.0,
+    lid_thickness: 3.0, min_width: 300, min_depth: 200, decorations: { top: { image: { file, style: "posterise", colours: 6, columns: 51 } } } })] });
+  design.relayout();
+  assertClean(design, "a posterised picture");
+});
