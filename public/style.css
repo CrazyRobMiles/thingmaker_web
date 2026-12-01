@@ -192,6 +192,15 @@ input:focus, select:focus, textarea:focus, button:focus-visible { outline: 2px s
 #status { overflow: hidden; text-overflow: ellipsis; }
 #status.flash { color: var(--danger); }
 #built-label { color: var(--muted); }
+#busy { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; color: var(--accent, #2a6fdb); }
+#busy[hidden] { display: none; }
+#busy .spinner {
+  width: 11px; height: 11px;
+  border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+body.busy, body.busy * { cursor: progress !important; }
 
 /* -- popups and dialogs -- */
 

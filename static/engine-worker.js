@@ -34,7 +34,7 @@ async function prepare(route, body, query) {
       break;
     case "GET /api/browse":
       await files.loadDir("/");
-      await files.loadDir(q("dir") || (q("filter") === "image" ? where.images : q("filter") === "stl" ? where.output : where.designs));
+      await files.loadDir(q("dir") || (q("filter") === "image" ? where.images : q("filter") === "stl" || q("filter") === "3mf" ? where.output : where.designs));
       break;
     case "GET /api/buildstate": {
       if (!q("path")) break;
@@ -52,6 +52,9 @@ async function prepare(route, body, query) {
       } else await files.loadFile(source, { contents: false });
       break;
     }
+    case "POST /api/filaments":
+      await files.loadFile(files.resolve(String(body.path)));
+      break;
     case "GET /api/stl":
     case "GET /api/stlbounds":
       await files.loadFile(files.resolve(String(q("path"))));

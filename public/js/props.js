@@ -539,7 +539,7 @@ function layerFields(form, ctx, kind, settings, set, owner, preview) {
     }
     form.row(`  ${paramLabel(fieldName)}`, widget, label);
   }
-  if (kind === "image" && settings.style !== "outline" && settings.file) pictureColours(form, owner, settings, set, preview);
+  if (kind === "image" && settings.style !== "outline" && settings.file) pictureColours(form, ctx, owner, settings, set, preview);
 }
 
 // The last few colour previews, by what they were made from, so the panel
@@ -561,7 +561,7 @@ function swatch(colour, title = colour) {
 /** A picture's colours: the picture and how it'll be printed side by side,
 the filaments (the palette), and which filament each of the picture's
 colours is printed in (the mapping). `set(field, value)` changes a setting. */
-function pictureColours(form, owner, settings, set, preview) {
+function pictureColours(form, ctx, owner, settings, set, preview) {
   form.heading("Picture colours");
   const box = el("div", { class: "colours" });
   form.add(box);
@@ -571,7 +571,7 @@ function pictureColours(form, owner, settings, set, preview) {
       box.replaceChildren(el("div", { class: "note" }, answer.problem ? `Can't show its colours: ${answer.problem}` : ""));
       return;
     }
-    box.replaceChildren(...colourWidgets(answer.preview, settings, set));
+    box.replaceChildren(...colourWidgets(answer.preview, ctx, settings, set));
   };
   if (previews.has(key)) {
     show(previews.get(key));
@@ -585,7 +585,7 @@ function pictureColours(form, owner, settings, set, preview) {
   }, (e) => show({ preview: null, problem: e.message }));
 }
 
-function colourWidgets(p, settings, set) {
+function colourWidgets(p, ctx, settings, set) {
   const out = [];
   out.push(el("div", { class: "colour-preview" },
     el("figure", {}, canvasOf(p.original, "picture"), el("figcaption", {}, "The picture")),
@@ -596,7 +596,8 @@ function colourWidgets(p, settings, set) {
   const setPalette = (colours) => set("palette", colours.join(" "));
   out.push(el("div", { class: "note" }, palette.length
     ? "Filaments (the palette): each of the picture's colours is printed in the nearest, unless you choose otherwise below."
-    : "Filaments: each of the picture's colours in a filament of its own. Use a palette to print it in the filaments you have."));
+    : "Filaments: each of the picture's colours in a filament of its own. Use a palette to print it in the filaments you have, " +
+      "or take them from a Bambu Studio project (From a 3MF...)."));
   const filaments = el("div", { class: "filaments" });
   if (palette.length) {
     palette.forEach((c, i) => {
@@ -619,6 +620,20 @@ function colourWidgets(p, settings, set) {
     p.filaments.forEach((c, i) => filaments.append(el("span", { class: "filament" }, el("b", {}, String(i + 1)), swatch(c))));
     filaments.append(button("Use a palette", () => setPalette(p.found), { cls: "small" }));
   }
+  // The filaments a Bambu Studio project is set up with, each colour then
+  // printed in its slot there (the filament setting: 1 2 3 ...).
+  const from3mf = button("From a 3MF...", async () => {
+    const found = await ctx.loadFilaments();
+    if (!found) return;
+    if (settings.mapping) await set("mapping", "");
+    await set("palette", found.map((f) => f.colour).join(" "));
+    await set("filament", found.map((_, i) => String(i + 1)).join(" "));
+    // (Each pixel in the filament that looks nearest it.)
+    if (settings.match !== "pixels") await set("match", "pixels");
+  }, { cls: "small" });
+  from3mf.title = "Use the filaments a Bambu Studio project (.3mf) is set up with: the picture's colours are printed in the " +
+    "nearest, each in its slot there";
+  filaments.append(from3mf);
   out.push(filaments);
 
   // The mapping: each of the picture's colours to a filament.

@@ -67,6 +67,48 @@ function status(text, ms = 6000, flash = false) {
   }
 }
 
+// -- busy --
+
+const busyJobs = new Map(); // id -> what it's doing
+let busySeq = 0;
+let busyTimer = null;
+
+/** Show the editor's busy (a spinner and a progress cursor, with what it's
+doing) while promise runs; resolves to what promise does. Shown only if it
+takes a moment, so quick jobs don't flicker. */
+function busy(promise, text) {
+  const id = ++busySeq;
+  busyJobs.set(id, text);
+  showBusy();
+  return Promise.resolve(promise).finally(() => {
+    busyJobs.delete(id);
+    showBusy();
+  });
+}
+
+function showBusy() {
+  const box = $("#busy");
+  if (!busyJobs.size) {
+    clearTimeout(busyTimer);
+    busyTimer = null;
+    box.hidden = true;
+    document.body.classList.remove("busy");
+    return;
+  }
+  // (The latest job's words, and how many others are waiting.)
+  const texts = [...busyJobs.values()];
+  const more = texts.length > 1 ? ` (+${texts.length - 1} more)` : "";
+  $("#busy-text").textContent = `${texts[texts.length - 1]}${more}`;
+  if (box.hidden && !busyTimer) {
+    busyTimer = setTimeout(() => {
+      busyTimer = null;
+      if (!busyJobs.size) return;
+      box.hidden = false;
+      document.body.classList.add("busy");
+    }, 250);
+  }
+}
+
 function updateBuiltLabel() {
   const current = JSON.stringify(state.design);
   let model = "";
@@ -108,7 +150,7 @@ design invalid, nothing changes and the status bar says why. */
 function change(edit, rebuildProps = true, before = null) {
   return enqueue(async () => {
     const start = before || state.design;
-    const res = await api.post("/api/edit", { design: start, edit });
+    const res = await busy(api.post("/api/edit", { design: start, edit }), "Changing the design...");
     if (!res.ok) {
       status(res.message, 8000, true);
       setDesign(res.design, res.view);
@@ -131,7 +173,7 @@ function undo() {
   enqueue(async () => {
     if (!state.undo.length) return;
     state.redo.push(state.design);
-    const res = await api.post("/api/view", { design: state.undo.pop() });
+    const res = await busy(api.post("/api/view", { design: state.undo.pop() }), "Undoing...");
     setDesign(res.design, res.view);
     state.dirty = true;
     refresh();
@@ -142,7 +184,7 @@ function redo() {
   enqueue(async () => {
     if (!state.redo.length) return;
     state.undo.push(state.design);
-    const res = await api.post("/api/view", { design: state.redo.pop() });
+    const res = await busy(api.post("/api/view", { design: state.redo.pop() }), "Redoing...");
     setDesign(res.design, res.view);
     state.dirty = true;
     refresh();
@@ -271,7 +313,7 @@ async function startLiveBuild() {
   updateBuiltLabel();
   let result = null;
   try {
-    result = await api.liveBuild(design);
+    result = await busy(api.liveBuild(design), "Rebuilding the model...");
   } catch (e) {
     result = { parts: [], problems: [`The model couldn't be built: ${e.message}`] };
   }
@@ -377,13 +419,29 @@ function propsContext() {
   return {
     design: state.design, view: state.view, meta: state.meta, selection: state.selection,
     change, select, addPlacementDialog, addPlacement, rotate: rotatePlacement, deleteSelected, rename, saveTemplate,
-    browsePicture,
+    browsePicture, loadFilaments,
     // (Of a surface's decoration, {case, surface}, or a stamp's, {placement}.)
-    picturePreview: (which) => api.post("/api/picture/preview", { design: state.design, ...which }),
+    picturePreview: (which) => busy(api.post("/api/picture/preview", { design: state.design, ...which }), "Making the picture's preview..."),
     // (In pixels, {width, height} or {problem}, of a case's surface's picture.)
-    pictureSize: (caseId, surface) => api.post("/api/picture/size", { design: state.design, case: caseId, surface }),
+    pictureSize: (caseId, surface) => busy(api.post("/api/picture/size", { design: state.design, case: caseId, surface }), "Measuring the picture..."),
     message: (title, text) => dialogs.message(title, text),
   };
+}
+
+/** Choose a Bambu Studio project: the filaments it's set up with
+([{colour, type, name}...], slot 1 first), or null. */
+async function loadFilaments() {
+  const chosen = await dialogs.browse({ title: "Take the filaments from a Bambu Studio project", filter: "3mf",
+    upload: { accept: ".3mf", to: "uploads" } });
+  if (!chosen) return null;
+  try {
+    const res = await busy(api.post("/api/filaments", { path: chosen }), "Reading its filaments...");
+    status(`Filaments from ${chosen.replace(/^.*[\\/]/, "")}: ${res.filaments.map((f, i) => `${i + 1} ${f.colour}${f.type ? ` ${f.type}` : ""}`).join(", ")}`, 10000);
+    return res.filaments;
+  } catch (e) {
+    await dialogs.message("Can't read its filaments", e.message);
+    return null;
+  }
 }
 
 /** Choose a picture for a decoration: the path to put in the design. */
@@ -730,7 +788,7 @@ async function newDesign() {
   if (!(await confirmDiscard())) return;
   const name = await dialogs.prompt("New design", "Name", "Untitled");
   if (name === null) return;
-  await resetState(await api.post("/api/new", { name, withCase: true }), null);
+  await resetState(await busy(api.post("/api/new", { name, withCase: true }), "Making the design..."), null);
 }
 
 async function designsDir() {
@@ -746,7 +804,7 @@ async function openDialog() {
 
 async function openPath(file) {
   try {
-    const res = await api.post("/api/open", { path: file });
+    const res = await busy(api.post("/api/open", { path: file }), `Opening ${file.replace(/^.*[\\/]/, "")}...`);
     await resetState(res, res.path);
   } catch (e) {
     await dialogs.message("Can't open design", `${file}\n\n${e.message}`);
@@ -758,7 +816,7 @@ async function save() {
   await commitPending();
   if (!state.path) return saveAs();
   try {
-    const res = await api.post("/api/save", { path: state.path, design: state.design });
+    const res = await busy(api.post("/api/save", { path: state.path, design: state.design }), "Saving...");
     state.path = res.path;
   } catch (e) {
     await dialogs.message("Can't save", e.message);

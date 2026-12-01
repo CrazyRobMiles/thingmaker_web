@@ -124,8 +124,8 @@ export function chooseFrom(title, label, options) {
 // -- file browser --
 
 /** Browse the server's disk. mode: "open" (a file), "save" (a file name),
-"folder" (a folder) or "file-or-folder". filter: "json", "stl", "image" or
-"". upload: let a file be uploaded from this computer instead. Resolves to
+"folder" (a folder) or "file-or-folder". filter: "json", "stl", "3mf", "image"
+or "". upload: let a file be uploaded from this computer instead. Resolves to
 a path or null. */
 export function browse({ title, mode = "open", filter = "", dir = null, name = "", upload = null }) {
   let current = null;

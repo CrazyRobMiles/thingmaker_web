@@ -192,3 +192,27 @@ test("a design for the H3C gets its bed, its eight filaments and its settings", 
     assert.match(bambu.project(design, shapes).warnings.join("\n"), /uses filament 9: the Bambu Lab H3C has 8/);
   });
 });
+
+test("a project's filaments can be read back, and a picture given them prints each colour in its slot", () => {
+  const design = decorated({ image: { style: "posterise", columns: 16, colours: 3, leave_out: "none" } });
+  design.printer = "H3C";
+  kernel.scope(() => {
+    const [shapes] = buildParts(design, { log: quiet });
+    const found = bambu.projectFilaments(bambu.project(design, shapes).bytes);
+    assert.equal(found.length, 8);
+    assert.deepEqual(found[0], { colour: "#a4dbe8", type: "PLA", name: "Bambu PLA Pure @BBL H3C" });
+  });
+  assert.throws(() => bambu.projectFilaments(new Uint8Array([1, 2, 3])), /isn't a 3MF file/);
+  // What From a 3MF... sets: the palette, and the filament setting 1 2 3 ...
+  const found = bambu.projectFilaments(fs.readFileSync(path.join(ROOT, "test", "fixtures", "filaments.3mf")));
+  const image = design.cases[0].decorations.bottom.image;
+  image.palette = found.map((f) => f.colour).join(" ");
+  image.filament = found.map((_, i) => i + 1).join(" ");
+  kernel.scope(() => {
+    const [shapes] = buildParts(design, { log: quiet });
+    const f = bambu.filaments(design, Object.keys(shapes));
+    const layers = Object.keys(shapes).filter((p) => /deco\.bottom\.image\d+$/.test(p));
+    assert.ok(layers.length >= 1, layers.join(", "));
+    for (const pid of layers) assert.equal(f[pid], Number(pid.match(/\d+$/)[0]), pid);
+  });
+});

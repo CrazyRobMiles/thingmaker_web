@@ -201,3 +201,26 @@ test("a posterised picture is square pixels in colours found by median cut, dith
   assert.deepEqual(layers.map(([n]) => n), [1, 2]);
   near(size[1], 16.0, 1e-9, "its height: 8 pixels of 2mm");
 });
+
+test("with match: pixels, each pixel goes straight to the palette colour nearest it, whatever Colours says", () => {
+  const palette = "#000000 #ffffff #c03030 #3050c0 #30c030";
+  const image = { ...decoration.defaults("image"), file: PICTURE, style: "fill", colours: 2, palette };
+  const at = (p, x, y) => {
+    const rgba = Buffer.from(p.result.rgba, "base64");
+    const [u, v] = [Math.floor((x * p.result.width) / W), Math.floor((y * p.result.height) / H)];
+    const i = 4 * (v * p.result.width + u);
+    return `#${[...rgba.subarray(i, i + 3)].map((c) => c.toString(16).padStart(2, "0")).join("")}`;
+  };
+  // Reduced to two colours first, the disc and the square can't both keep theirs.
+  const grouped = engraving.colourPreview(PICTURE, image);
+  assert.equal(grouped.found.length, 2);
+  assert.ok(at(grouped, 80, 80) !== "#c03030" || at(grouped, 220, 80) !== "#3050c0");
+  // Pixel by pixel: the palette's colours are what's found, and each shape's in its own.
+  const matched = engraving.colourPreview(PICTURE, { ...image, match: "pixels" });
+  assert.deepEqual(matched.found, ["#000000", "#3050c0", "#c03030", "#30c030", "#ffffff"]);
+  assert.deepEqual([at(matched, 80, 80), at(matched, 220, 80), at(matched, 150, 190), at(matched, 150, 10)],
+    ["#c03030", "#3050c0", "#000000", "#ffffff"]);
+  // And built: the red and blue filaments' parts (3 and 4, as in the palette), the green's none.
+  const [layers] = engraving.fillLayers(PICTURE, 60.0, 2, 0.5, "none", 0.0, { palette, match: "pixels" });
+  assert.deepEqual(layers.map(([n]) => n).sort(), [1, 2, 3, 4]);
+});
