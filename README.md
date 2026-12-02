@@ -626,7 +626,9 @@ tick **Text** and/or **Picture** under **Band round the walls**. It's the
 walls unrolled into one long strip, as high as the case (floor to lid) and
 as long as the way round it, its text and picture centred on the middle of
 the front, `across` moving them round the case (to the right, as seen from
-outside). Its settings are a face's.
+outside). Its settings are a face's. **Centred on** (the case's
+`band_centre`: `front`, `right`, `back` or `left`) centres it on another
+wall instead; the band's two ends meet in the middle of the wall opposite.
 
 ```json
 "decorations": {"around": {"text": {"text": "all the way round", "size": 12, "across": 40}}}

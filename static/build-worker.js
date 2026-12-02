@@ -26,10 +26,10 @@ async function live({ id, design }) {
         vertices: mesh.vertices, triangles: mesh.triangles });
       transfer.push(mesh.vertices.buffer, mesh.triangles.buffer);
     }
-    postMessage({ id, ok: true, parts, problems: result.built.problems }, transfer);
+    postMessage({ id, ok: true, parts, problems: result.built.problems, memory: lib.kernel.memoryBytes() }, transfer);
   } catch (e) {
     console.error(e);
-    postMessage({ id, ok: false, error: `${e.constructor.name}: ${e.message}` });
+    postMessage({ id, ok: false, error: `${e.constructor.name}: ${e.message}`, memory: lib && lib.kernel.memoryBytes() });
   }
 }
 

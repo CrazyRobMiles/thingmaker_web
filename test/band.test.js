@@ -39,6 +39,44 @@ test("the band unrolls the walls' outside, round their corners, from the middle 
   }
 });
 
+test("the band can be centred on any wall, its ends meeting in the middle of the one opposite", () => {
+  const [W, D] = [80 + 6, 50 + 6];
+  for (const style of ["Square", "Rounded", "Bevelled"]) {
+    const length = band.bandPath(caseDesign(style).case("c")).length;
+    for (const [centre, middle, opposite] of [["front", [43 - 3, -3], "back"], ["right", [83, 25], "left"],
+      ["back", [40, 53], "front"], ["left", [-3, 25], "right"]]) {
+      const kase = caseDesign(style, {}, { band_centre: centre }).case("c");
+      const p = band.bandPath(kase);
+      near(p.length, length, `${style} ${centre}'s length`, 1e-9);
+      near(p.segments[0].from, -length / 2, `${style} ${centre} starts half way round`, 1e-9);
+      near(p.segments[p.segments.length - 1].to, length / 2, `${style} ${centre} ends half way round`, 1e-9);
+      // (No gaps between the segments.)
+      for (let i = 1; i < p.segments.length; i++) near(p.segments[i].from, p.segments[i - 1].to, `${style} ${centre}: joined`, 1e-9);
+      assert.equal(p.segments[0].side, opposite);
+      assert.equal(p.segments[p.segments.length - 1].side, opposite);
+      // s 0 is the middle of the centre wall.
+      const g = p.segments.find((x) => x.side === centre && x.from <= 0 && x.to >= 0);
+      const at = [g.start[0] - g.from * g.direction[0], g.start[1] - g.from * g.direction[1]];
+      near(at[0], middle[0], `${style} ${centre}: x of s 0`);
+      near(at[1], middle[1], `${style} ${centre}: y of s 0`);
+    }
+  }
+  // It's kept in the design (only when it isn't the front), and must be one of the walls.
+  assert.equal(caseDesign("Square", {}, { band_centre: "left" }).case("c").to_dict().band_centre, "left");
+  assert.equal(caseDesign("Square").case("c").to_dict().band_centre, undefined);
+  assert.throws(() => caseDesign("Square", {}, { band_centre: "top" }), /band_centre must be one of front, right, back, left/);
+});
+
+test("text in the band centred on the right is on the right wall", () => {
+  const design = caseDesign("Square", { around: { text: { text: "RIGHT", size: 9.0 } } }, { band_centre: "right" });
+  assert.deepEqual(design.problems(), []);
+  kernel.scope(() => {
+    const [shapes] = buildParts(design, { log: quiet });
+    const [x0, x1, y0, y1] = shapes["c.base.deco.around.text"].bounds();
+    assert.ok(x0 > 83.0 - 1.0 && y0 > 0.0 && y1 < 50.0, `on the right wall (${[x0, x1, y0, y1]})`);
+  });
+});
+
 test("text in the band carries on round the corner, and the band leaves nothing unfilled", () => {
   for (const style of ["MusicBox", "Rounded", "Bevelled"]) {
     const plain = caseDesign(style);

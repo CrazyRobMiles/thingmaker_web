@@ -477,8 +477,13 @@ function decorationProps(form, ctx, caseId, name, mount) {
   if (name === "around") {
     form.heading("Band round the walls");
     form.note("Text and a picture engraved in a band right round the outside of the walls, carrying on round the corners, " +
-      "each optionally inlaid in other colours. They're centred on the middle of the front; Across moves them round the " +
-      "case (to the right, as seen from outside). The band is on top of the walls' own decorations.");
+      "each optionally inlaid in other colours. They're centred on the middle of the wall chosen below, and the band's two " +
+      "ends meet in the middle of the wall opposite it; Across moves them round the case (to the right, as seen from " +
+      "outside). The band is on top of the walls' own decorations.");
+    form.row("Centred on", form.combo(["front", "right", "back", "left"], c.band_centre || "front",
+      (v) => ctx.change({ op: "set", kind: "case", id: caseId, field: "band_centre", value: v })),
+      "The wall the band's text and picture are centred on: a picture fitted right round the case has its middle there, " +
+      "and its left and right edges meet in the middle of the wall opposite");
   } else {
     form.heading("Decoration");
     form.note(`Text and a picture engraved into the ${name}'s outside face${mount === "outside" ? "" : " (whichever side you clicked)"}, ` +

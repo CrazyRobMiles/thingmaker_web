@@ -120,10 +120,10 @@ async function answer({ id, route, body = {}, query = {} }) {
       postMessage({ type: "subassemblies-changed" });
     }
     const transfer = result instanceof ArrayBuffer ? [result] : [];
-    postMessage({ id, ok: true, result }, transfer);
+    postMessage({ id, ok: true, result, memory: kernel.memoryBytes() }, transfer);
   } catch (e) {
     console.debug(route, e);
-    postMessage({ id, ok: false, message: (e && e.message) || String(e) });
+    postMessage({ id, ok: false, message: (e && e.message) || String(e), memory: kernel && kernel.memoryBytes() });
   }
 }
 

@@ -11,12 +11,17 @@ const ENGINE = new URL("./engine-worker.js", import.meta.url);
 const BUILDER = new URL("./build-worker.js", import.meta.url);
 const LAST_DESIGN = "thingmaker.lastDesign";
 
+// A worker whose WASM memory has grown past this (it never shrinks) is
+// replaced by a fresh one once it has nothing left to answer.
+const RECYCLE_BYTES = 1024 * 1024 * 1024;
+
 let folder = null;
-let engine = null;
-let live = null;
 let starting = null;
 let seq = 0;
-const waiting = new Map();
+const waiting = new Map(); // id -> {resolve, reject, role}
+// The design's worker and the live model's: each {url, name, worker, ready, pending, recycle}.
+const engine = { url: ENGINE, name: "engine", worker: null, ready: null, pending: 0, recycle: false };
+const live = { url: BUILDER, name: "live model", worker: null, ready: null, pending: 0, recycle: false };
 
 function worker(url, handle) {
   const w = new Worker(url, { type: "module" });
@@ -33,17 +38,42 @@ function worker(url, handle) {
   return [w, ready];
 }
 
-function answer(e) {
+/** Start `role`'s worker (or a fresh one in place of the one it has). */
+function start(role) {
+  const [w, workerReady] = worker(role.url, folder.handle);
+  w.addEventListener("message", (e) => answer(role, e));
+  role.worker = w;
+  role.ready = workerReady;
+  role.recycle = false;
+  return workerReady;
+}
+
+function answer(role, e) {
   const msg = e.data;
   if (msg.type === "subassemblies-changed") {
-    live.postMessage({ type: "reload" });
+    // (A live model worker starting now reads them afresh anyway.)
+    if (live.worker) live.ready.then(() => live.worker.postMessage({ type: "reload" }), () => {});
     return;
   }
   const done = waiting.get(msg.id);
   if (!done) return;
   waiting.delete(msg.id);
+  role.pending--;
+  if (msg.memory > RECYCLE_BYTES) role.recycle = true;
   if (msg.ok === false) done.reject(new Error(msg.message || msg.error || "failed"));
   else done.resolve(msg);
+  recycleIfIdle(role);
+}
+
+/** Replace `role`'s worker with a fresh one, if it's grown too big and has
+nothing left to answer: the only way to give its WASM memory back. */
+function recycleIfIdle(role) {
+  if (!role.recycle || role.pending > 0) return;
+  const old = role.worker;
+  console.info(`thingmaker: starting a fresh ${role.name} worker (the old one's memory had grown past ` +
+    `${Math.round(RECYCLE_BYTES / (1024 * 1024))}MB)`);
+  start(role).catch((e) => console.error(`thingmaker: the fresh ${role.name} worker didn't start`, e));
+  old.terminate();
 }
 
 /** Connect to the folder and start the workers (once). */
@@ -52,23 +82,24 @@ export function ready() {
     starting = (async () => {
       folder = await connect();
       document.title = `thingmaker - ${folder.name}`;
-      let engineReady;
-      let liveReady;
-      [engine, engineReady] = worker(ENGINE, folder.handle);
-      [live, liveReady] = worker(BUILDER, folder.handle);
-      engine.addEventListener("message", answer);
-      live.addEventListener("message", answer);
-      await Promise.all([engineReady, liveReady]);
+      await Promise.all([start(engine), start(live)]);
     })();
   }
   return starting;
 }
 
-function ask(target, message, transfer = []) {
+async function ask(role, message, transfer = []) {
+  // (A fresh worker may be starting in place of a recycled one - or start while this waits.)
+  let workerReady;
+  do {
+    workerReady = role.ready;
+    await workerReady;
+  } while (workerReady !== role.ready);
   return new Promise((resolve, reject) => {
     const id = ++seq;
-    waiting.set(id, { resolve, reject });
-    target.postMessage({ ...message, id }, transfer);
+    waiting.set(id, { resolve, reject, role });
+    role.pending++;
+    role.worker.postMessage({ ...message, id }, transfer);
   });
 }
 
