@@ -186,3 +186,35 @@ test("every device's pillars have open screw holes", () => {
     });
   }
 });
+
+test("the Display HAT Mini's lid has its window, button and LED holes, and its button caps are a part of four pieces", () => {
+  const lidVolume = {};
+  for (const caps of ["yes", "no"]) {
+    const design = new Design({ cases: [new CaseSpec("case", { style: "Square", height: 30.0, min_width: 80, min_depth: 50 })] });
+    design.placements.push(new Placement("hat", "DisplayHATMini", "case", { surface: "top", mount: "inside", params: { button_caps: caps } }));
+    design.relayout();
+    kernel.scope(() => {
+      const [shapes] = buildParts(design, { log: quiet });
+      const [parts, problems] = check(design, shapes);
+      assert.deepEqual(problems, [], caps);
+      lidVolume[caps] = parts["case.lid"].volume_mm3;
+      if (caps === "no") {
+        assert.equal(parts["hat.button_caps"], undefined);
+        return;
+      }
+      const made = parts["hat.button_caps"];
+      assert.equal(made.solids, 4);
+      assert.ok(made.valid);
+      // Each a 3.5mm shaft through the lid and 1mm out past it, and its flange: about 4 x 50mm3.
+      assert.ok(made.volume_mm3 > 4 * 40 && made.volume_mm3 < 4 * 60, `${made.volume_mm3}mm3`);
+      // In the lid's holes: the caps and the lid don't overlap.
+      assert.ok(kernel.scope(() => shapes["hat.button_caps"].common(shapes["case.lid"]).Volume) < 1e-3);
+    });
+  }
+  // The holes are there either way; with the caps, each flange's pocket too (4.9 x 5.5 x 1.1mm, round its hole).
+  const pockets = lidVolume.no - lidVolume.yes;
+  assert.ok(Math.abs(pockets - 4 * (4.9 * 5.5 - Math.PI * 2.0 ** 2) * 1.1) < 3.0, `${pockets}mm3`);
+  // Buttons taller than the pillars: no room for the caps, so say so.
+  assert.throws(() => catalogue.make("DisplayHATMini", "hat", { pillarHeight: 2.0 }), /no room for its button caps/);
+  assert.ok(catalogue.make("DisplayHATMini", "hat", { pillarHeight: 2.0, button_caps: "no" }));
+});
