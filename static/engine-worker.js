@@ -55,6 +55,17 @@ async function prepare(route, body, query) {
     case "POST /api/filaments":
       await files.loadFile(files.resolve(String(body.path)));
       break;
+    // (The palettes, and the default a new design starts with.)
+    case "GET /api/palettes":
+    case "POST /api/palettes/default":
+    case "POST /api/palettes/delete":
+    case "POST /api/new":
+      await files.loadDir(where.palettes, { contents: true });
+      break;
+    case "POST /api/palettes/import":
+      await files.loadDir(where.palettes, { contents: true });
+      await files.loadFile(files.resolve(String(body.path)));
+      break;
     case "GET /api/stl":
     case "GET /api/stlbounds":
       await files.loadFile(files.resolve(String(q("path"))));

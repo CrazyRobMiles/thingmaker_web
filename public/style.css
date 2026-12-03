@@ -157,6 +157,10 @@ input:focus, select:focus, textarea:focus, button:focus-visible { outline: 2px s
 #props .filaments { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 2px 0 8px; }
 #props .filament { display: inline-flex; align-items: center; gap: 3px; }
 #props .filament input[type=color] { width: 28px; height: 22px; padding: 0; border: 1px solid #888; }
+#props .filament.unused { opacity: 0.35; }
+#props .picks { display: inline-flex; flex-wrap: wrap; gap: 3px; margin-left: 6px; vertical-align: middle; }
+#props button.swatch.pick { padding: 0; cursor: pointer; }
+#props button.swatch.pick.chosen { outline: 2px solid #3a7bd5; outline-offset: 1px; }
 #props button.small { padding: 1px 6px; font-size: 12px; }
 #props .mapping { display: flex; flex-direction: column; gap: 3px; margin: 2px 0 8px; }
 #props .map-row { display: grid; grid-template-columns: 18px 14px 1fr 18px; align-items: center; gap: 6px; }

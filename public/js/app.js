@@ -19,6 +19,7 @@ const CLICK_SLOP = 4; // pixels the mouse may move and still count as a click
 
 const state = {
   meta: null,
+  palettes: [], // the palettes in the palettes folder: [{name, colours: [{colour, type, name}], isDefault}]
   design: null, // the design's dict
   view: null, // what the server says to draw for it
   path: null,
@@ -420,12 +421,64 @@ function propsContext() {
     design: state.design, view: state.view, meta: state.meta, selection: state.selection,
     change, select, addPlacementDialog, addPlacement, rotate: rotatePlacement, deleteSelected, rename, saveTemplate,
     browsePicture, loadFilaments,
+    palettes: state.palettes, paletteFrom3mf, makeDefaultPalette, deletePalette,
     // (Of a surface's decoration, {case, surface}, or a stamp's, {placement}.)
     picturePreview: (which) => busy(api.post("/api/picture/preview", { design: state.design, ...which }), "Making the picture's preview..."),
     // (In pixels, {width, height} or {problem}, of a case's surface's picture.)
     pictureSize: (caseId, surface) => busy(api.post("/api/picture/size", { design: state.design, case: caseId, surface }), "Measuring the picture..."),
     message: (title, text) => dialogs.message(title, text),
   };
+}
+
+// -- palettes (lib/palettes.js) --
+
+async function loadPalettes() {
+  try {
+    state.palettes = (await api.get("/api/palettes")).palettes;
+  } catch (e) {
+    state.palettes = [];
+    status(`Can't read the palettes: ${e.message}`, 8000, true);
+  }
+}
+
+/** Make a palette from a Bambu Studio project's filaments, named by the
+person: its name, or null. */
+async function paletteFrom3mf() {
+  const chosen = await dialogs.browse({ title: "Make a palette from a Bambu Studio project's filaments", filter: "3mf",
+    upload: { accept: ".3mf", to: "uploads" } });
+  if (!chosen) return null;
+  const suggested = chosen.replace(/^.*[\\/]/, "").replace(/\.3mf$/i, "");
+  const name = (await dialogs.prompt("Name the palette", "Palette name:", suggested) || "").trim();
+  if (!name) return null;
+  try {
+    state.palettes = (await busy(api.post("/api/palettes/import", { path: chosen, name }), "Reading its filaments...")).palettes;
+  } catch (e) {
+    await dialogs.message("Can't make the palette", e.message);
+    return null;
+  }
+  const made = state.palettes.find((p) => p.name.toLowerCase() === name.toLowerCase());
+  status(`Palette ${made ? made.name : name} kept, with ${made ? made.colours.length : "its"} colours`, 8000);
+  return made ? made.name : null;
+}
+
+async function makeDefaultPalette(name) {
+  try {
+    state.palettes = (await api.post("/api/palettes/default", { name })).palettes;
+    status(`${name} is now the default palette, for new designs`, 8000);
+  } catch (e) {
+    await dialogs.message("Can't make it the default", e.message);
+  }
+  rebuildProps_();
+}
+
+async function deletePalette(name) {
+  if (!(await dialogs.confirm("Delete palette", `Delete the palette ${name}? Designs using it keep their own copy of its colours.`))) return;
+  try {
+    state.palettes = (await api.post("/api/palettes/delete", { name })).palettes;
+  } catch (e) {
+    await dialogs.message("Can't delete it", e.message);
+  }
+  rebuildProps_();
 }
 
 /** Choose a Bambu Studio project: the filaments it's set up with
@@ -1239,6 +1292,7 @@ async function start() {
   }
   const unsaved = await recovery.unsaved();
   state.meta = await api.get("/api/meta");
+  await loadPalettes();
   const startup = await api.get("/api/startup");
   await resetState(await api.post("/api/new", { name: "Untitled", withCase: true }), null);
   if (!(await offerUnsaved(unsaved, startup))) {

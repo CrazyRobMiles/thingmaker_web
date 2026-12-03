@@ -160,10 +160,64 @@ function designProps(form, ctx) {
   const printers = ctx.meta.printers || ["P1S"];
   form.row("Printer", form.combo(printers, ctx.design.printer || printers[0], (v) => ctx.change({ op: "set_printer", printer: v }, false)),
     "The Bambu Lab printer Build's Bambu Studio project (print/<design name>.3mf) is set up for: its bed, filaments and settings");
+  paletteProps(form, ctx);
   form.note("Start with Add case. Click a case surface to select it (hide Lids to reach the inside), then right-click it to " +
     "add a device or a subassembly. Drag them to move them; arrow keys nudge, R rotates. Join cases with Add hinge. Build " +
     "(F5) makes the STL files. Devices are built into thingmaker; subassemblies are made from STL files with File > New " +
     "subassembly.");
+}
+
+/** The design's palette's colours its printer can print (the first as many as it has filaments). */
+function paletteColours(ctx) {
+  const palette = ctx.design.palette;
+  if (!palette) return [];
+  return palette.colours.slice(0, printerSlots(ctx));
+}
+
+function printerSlots(ctx) {
+  return (ctx.meta.printerSlots || {})[ctx.design.printer || "P1S"] || 4;
+}
+
+const NO_PALETTE = "(none)";
+
+/** The design's palette: chosen from those in the palettes folder, made
+from a Bambu Studio project, or made the default. */
+function paletteProps(form, ctx) {
+  const palettes = ctx.palettes || [];
+  const current = ctx.design.palette || null;
+  const names = [NO_PALETTE, ...palettes.map((p) => p.name)];
+  // (A design keeps its own copy: one from elsewhere, or whose file has gone, is still shown.)
+  if (current && !names.includes(current.name)) names.push(current.name);
+  const choose = (name) => {
+    const chosen = palettes.find((p) => p.name === name);
+    return ctx.change({ op: "set_palette", palette: chosen ? { name: chosen.name, colours: chosen.colours.map((c) => c.colour) } : null });
+  };
+  form.row("Palette", form.combo(names, current ? current.name : NO_PALETTE, (v) => (v === NO_PALETTE || palettes.some((p) => p.name === v)) && choose(v)),
+    "The filaments' colours the design is printed in (in the palettes folder). Filament 1 is the case's; inlays go to the " +
+    "filament nearest their colour. A printer with fewer filaments uses only the first of them.");
+  const slots = printerSlots(ctx);
+  const filaments = el("div", { class: "filaments" });
+  if (current) {
+    const named = (palettes.find((p) => p.name === current.name) || { colours: [] }).colours;
+    current.colours.forEach((c, i) => {
+      const info = named[i] && named[i].colour === c ? [named[i].type, named[i].name].filter(Boolean).join(" ") : "";
+      const used = i < slots;
+      const title = `Filament ${i + 1}: ${c}${info ? ` (${info})` : ""}${used ? "" : ` - not used: the ${ctx.design.printer || "P1S"} has ${slots} filaments`}`;
+      filaments.append(el("span", { class: used ? "filament" : "filament unused", title }, el("b", {}, String(i + 1)), swatch(c, title)));
+    });
+  }
+  const from3mf = button("From a 3MF...", async () => {
+    const name = await ctx.paletteFrom3mf();
+    if (name) await choose(name);
+  }, { cls: "small" });
+  from3mf.title = "Make a palette of the filaments a Bambu Studio project (.3mf) is set up with, keep it in the palettes folder, and use it";
+  const file = current ? palettes.find((p) => p.name === current.name) : null;
+  const makeDefault = button("Make default", () => ctx.makeDefaultPalette(current.name), { cls: "small", disabled: !file || file.isDefault });
+  makeDefault.title = "Make this the default palette, which new designs start with";
+  const remove = button("Delete", () => ctx.deletePalette(current.name), { cls: "small", disabled: !file || file.isDefault });
+  remove.title = "Delete this palette from the palettes folder (the design keeps its colours)";
+  filaments.append(from3mf, makeDefault, remove);
+  form.add(filaments);
 }
 
 function caseProps(form, ctx, c) {
@@ -534,11 +588,26 @@ function layerFields(form, ctx, kind, settings, set, owner, preview) {
         const line = widget;
         widget = [line, button("Browse...", async () => {
           const chosen = await ctx.browsePicture(line.value);
-          if (chosen) setValue(chosen);
+          if (!chosen) return;
+          // (A new picture is printed in the design's palette.)
+          const palette = paletteColours(ctx);
+          if (kind === "image" && !settings.file && !settings.palette && palette.length) await set("palette", palette.join(" "));
+          setValue(chosen);
         })];
+      } else if (fieldName === "colour") {
+        // (The palette's colours, to pick from.)
+        const pick = paletteColours(ctx).map((c, i) => {
+          const b = el("button", { type: "button", class: `swatch pick${c === String(value).toLowerCase() ? " chosen" : ""}`,
+            style: `background:${c}`, title: `Filament ${i + 1}: ${c}` });
+          b.addEventListener("click", () => setValue(c));
+          return b;
+        });
+        if (pick.length) widget = [widget, el("span", { class: "picks" }, ...pick)];
       }
     } else {
-      const [lo, hi, step, decimals] = DECORATION_SPINS[fieldName] || [0, 1000, 0.5, 1];
+      let [lo, hi, step, decimals] = DECORATION_SPINS[fieldName] || [0, 1000, 0.5, 1];
+      // (No more colours than the palette has filaments for the printer - and one more if one's left out.)
+      if (fieldName === "colours" && paletteColours(ctx).length) hi = paletteColours(ctx).length + (settings.leave_out === "none" ? 0 : 1);
       const unit = fieldName === "angle" ? "deg" : ["across", "up", "size", "depth", "gap", "line_width", "detail", "clearance"].includes(fieldName) ? "mm" : "";
       widget = form.spin(value, setValue, { lo, hi, step, decimals, unit });
     }
@@ -616,14 +685,24 @@ function colourWidgets(p, ctx, settings, set) {
       remove.title = `Remove filament ${i + 1}`;
       filaments.append(el("span", { class: "filament" }, el("b", {}, String(i + 1)), input, remove));
     });
-    filaments.append(button("+", () => setPalette([...palette, "#808080"]), { cls: "small" }),
+    const designPalette = paletteColours(ctx);
+    if (designPalette.length && designPalette.join(" ") !== palette.join(" ")) {
+      const use = button("Design's palette", async () => {
+        if (settings.mapping) await set("mapping", "");
+        await setPalette(designPalette);
+      }, { cls: "small" });
+      use.title = `Use the design's palette (${ctx.design.palette.name}): ${designPalette.join(" ")}`;
+      filaments.append(use);
+    }
+    filaments.append(button("+", () => setPalette([...palette, "#808080"]), { cls: "small", disabled: palette.length >= printerSlots(ctx) }),
       button("No palette", async () => {
         if (settings.mapping) await set("mapping", "");
         await set("palette", "");
       }, { cls: "small" }));
   } else {
     p.filaments.forEach((c, i) => filaments.append(el("span", { class: "filament" }, el("b", {}, String(i + 1)), swatch(c))));
-    filaments.append(button("Use a palette", () => setPalette(p.found), { cls: "small" }));
+    const designPalette = paletteColours(ctx);
+    filaments.append(button("Use a palette", () => setPalette(designPalette.length ? designPalette : p.found), { cls: "small" }));
   }
   // The filaments a Bambu Studio project is set up with, each colour then
   // printed in its slot there (the filament setting: 1 2 3 ...).

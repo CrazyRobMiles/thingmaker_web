@@ -113,8 +113,13 @@ Build output goes to `output/<design file name>/`:
   it. The case parts are set to filament 1, and each inlay to the filament
   (AMS slot) its text or picture's **filament** setting gives - for a
   picture in several colours, one number for each of its colours in turn
-  (e.g. `2 3 4`). Without that, each colour gets a filament of its own
-  from 2 up, so inlays of the same colour share one. The project is set up
+  (e.g. `2 3 4`). Without that, an inlay goes to the filament of the
+  design's palette (below) nearest its colour, or - with no palette - each
+  colour gets a filament of its own from 2 up, so inlays of the same colour
+  share one. Each filament the inlays use is set to their colour (with a
+  palette, its slots keep the palette's), so the slicer shows them and
+  matches them to the right spools when sending the print; a filament
+  given inlays of different colours is a warning. The project is set up
   for the design's **Printer** (in the design's properties; `printer` in
   the file): a Bambu Lab **P1S** (the default: a 256mm bed and an AMS of
   four PLA filaments) or **H3C** (a 330 x 320mm bed and eight), each with a
@@ -123,6 +128,22 @@ Build output goes to `output/<design file name>/`:
   filaments than the printer has, or a part too big for its bed, is a
   warning. Each Build replaces this
   file, so save a project you've changed in the slicer under another name.
+- **Palettes.** A design's **Palette** (in its properties; `palette` in the
+  file, `{name, colours}`) is the filaments' colours it's printed in, slot 1
+  first: slot 1 is the case's colour. The project's filaments are given its
+  colours, and its printer uses as many of them as it has filaments - the
+  first four of eight on a P1S, all eight on an H3C (others are shown
+  greyed). A text's colour can be picked from them, a new picture is
+  printed in them, and a picture can't ask for more colours than they
+  give. Palettes are kept in the `palettes` folder of thingmaker's folder,
+  one JSON file each, named for the palette and its number of colours
+  (`My AMS_4.json`: `{format: "thingmaker-palette", name, colours:
+  [{colour, type, name}]}`). **From a 3MF...** makes one from the filaments
+  a Bambu Studio project is set up with. `default.json` is the default
+  palette, which a new design starts with: eight colours to begin with;
+  **Make default** puts another's colours in it (first, keeping the rest of
+  its eight). A design keeps its own copy of its palette's colours, so it
+  prints the same if the palette is changed or deleted.
 - `assembled/<part>.stl` holds each part where it sits in the assembled design.
 - `design.json` is the design as built; `manifest.json` records each part's
   solid count, volume and validity, and the hinge check.
