@@ -73,15 +73,15 @@ test("text in the band centred on the right is on the right wall", () => {
   kernel.scope(() => {
     const [shapes] = buildParts(design, { log: quiet });
     const [x0, x1, y0, y1] = shapes["c.base.deco.around.text"].bounds();
-    assert.ok(x0 > 83.0 - 1.0 && y0 > 0.0 && y1 < 50.0, `on the right wall (${[x0, x1, y0, y1]})`);
+    assert.ok(x0 > 83.0 - 1.0 - 0.01 && y0 > 0.0 && y1 < 50.0, `on the right wall (${[x0, x1, y0, y1]})`);
   });
 });
 
 test("text in the band carries on round the corner, and the band leaves nothing unfilled", () => {
   for (const style of ["MusicBox", "Rounded", "Bevelled"]) {
     const plain = caseDesign(style);
-    const design = caseDesign(style, { around: { text: { text: "ROUND THE CORNER", size: 9.0, across: 40.0 } },
-      front: { image: { file: PICTURE, depth: 1.0 } } });
+    const design = caseDesign(style, { around: { text: { text: "ROUND THE CORNER", size: 9.0, across: 40.0, clearance: 0.0 } },
+      front: { image: { file: PICTURE, depth: 1.0, clearance: 0.0 } } });
     assert.deepEqual(design.problems(), [], style);
     kernel.scope(() => {
       const [plainShapes] = buildParts(plain, { log: quiet });

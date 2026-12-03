@@ -17,7 +17,7 @@ export function paramLabel(name) {
 const DECORATION_SPINS = {
   angle: [-360, 360, 5, 1], across: [-1000, 1000, 1, 1], up: [-1000, 1000, 1, 1], size: [0.5, 500, 1, 1], zoom: [0.01, 100, 0.1, 2],
   depth: [0.1, 50, 0.1, 2], gap: [0, 20, 0.1, 1], threshold: [0, 255, 5, 0], columns: [1, 512, 1, 0], colours: [1, 16, 1, 0],
-  spacing: [0, 0.45, 0.05, 2], line_width: [0.1, 20, 0.1, 2], detail: [0.05, 5, 0.05, 2],
+  spacing: [0, 0.45, 0.05, 2], line_width: [0.1, 20, 0.1, 2], detail: [0.05, 5, 0.05, 2], clearance: [0, 2, 0.05, 2],
 };
 
 function el(tag, attrs = {}, ...children) {
@@ -539,7 +539,7 @@ function layerFields(form, ctx, kind, settings, set, owner, preview) {
       }
     } else {
       const [lo, hi, step, decimals] = DECORATION_SPINS[fieldName] || [0, 1000, 0.5, 1];
-      const unit = fieldName === "angle" ? "deg" : ["across", "up", "size", "depth", "gap", "line_width", "detail"].includes(fieldName) ? "mm" : "";
+      const unit = fieldName === "angle" ? "deg" : ["across", "up", "size", "depth", "gap", "line_width", "detail", "clearance"].includes(fieldName) ? "mm" : "";
       widget = form.spin(value, setValue, { lo, hi, step, decimals, unit });
     }
     form.row(`  ${paramLabel(fieldName)}`, widget, label);

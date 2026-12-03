@@ -791,6 +791,20 @@ async function newDesign() {
   await resetState(await busy(api.post("/api/new", { name, withCase: true }), "Making the design..."), null);
 }
 
+/** The inlay test print (lib/inlaytest.js), as a new design: a box whose walls are covered in inlaid samples, each
+a different depth and clearance, to print and see which fill their pockets flush. */
+async function inlayTest() {
+  if (!(await confirmDiscard())) return;
+  await resetState(await busy(api.post("/api/inlaytest"), "Making the inlay test..."), null);
+  await dialogs.message("Inlay test print",
+    "A box whose walls are covered in inlaid samples (W#8, in red), to find how deep to cut an inlay and how much " +
+    "clearance to leave round it so it prints flush, with nothing standing proud of the surface.\n\n" +
+    "Each wall is one depth, written along its top: front 0.4mm, right 0.6mm, back 0.8mm, left 1mm. Along each " +
+    "wall the samples have 0, 0.05, 0.1, 0.15 and 0.2mm clearance round the inlay, written under each.\n\n" +
+    "Build it and print the base (the lid is plain), with the samples in a second filament. Then set the best " +
+    "depth and clearance on your own designs' text and pictures (Depth and Clearance).");
+}
+
 async function designsDir() {
   if (state.path) return state.path.replace(/[\\/][^\\/]*$/, "");
   return (await api.get("/api/paths")).designsDir;
@@ -1118,6 +1132,7 @@ const ACTIONS = {
   undo, redo, "add-case": addCaseDialog, "add-hinge": addHingeDialog,
   "add-device": () => addPlacementDialog("device"), "add-subassembly": () => addPlacementDialog("subassembly"),
   delete: deleteSelected, build, fit, "earlier-versions": earlierVersions, about: () => dialogs.aboutDialog(),
+  "inlay-test": inlayTest,
   help: () => helpDialog({ web: Boolean(api.changeFolder) }),
 };
 // The web version's own commands (choosing the folder it works in, and

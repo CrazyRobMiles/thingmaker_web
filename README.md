@@ -593,7 +593,15 @@ loading into the slicer together as one object. Each inlay sits in a pocket 0.01
 all round than itself, and pieces of one that would only touch at a corner
 (as a posterised picture's diagonal squares do) are parted by as much: parts
 that touched along an edge would share it between four faces, which slicers
-report as faces the wrong way round. `dither: yes` dithers a
+report as faces the wrong way round. `clearance` leaves more room than
+that: the inlay's made that much smaller all round in its pocket (the
+pocket's the same), for the filament spreading as it's printed, which can
+leave an inlay standing proud of the surface. **Help > Inlay test print...**
+makes a design to find the depth and clearance that print flush: a box
+whose walls are covered in inlaid samples, each wall one depth (0.4, 0.6,
+0.8 and 1mm) and along each the samples with 0, 0.05, 0.1, 0.15 and 0.2mm
+clearance, each labelled. Text and pictures are cut 1mm deep with 0.05mm
+clearance unless set otherwise, the best of the test print. `dither: yes` dithers a
 posterise, mosaic, dots or lines picture between its colours
 (Floyd-Steinberg), for the shades between them. Text and pictures on the
 top read the right way up from the front of the case, as on the walls.

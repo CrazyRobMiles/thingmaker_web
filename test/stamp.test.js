@@ -35,8 +35,8 @@ test("a stamp has every setting a decoration's text and picture have", () => {
 });
 
 test("a stamp is drawn on top of the face's decoration, leaving nothing unfilled", () => {
-  const decorations = { top: { image: { file: PICTURE, depth: 1.0 } } };
-  const stamp = { text_text: "HI", text_size: 14.0, text_depth: 0.6, stamp_width: 40.0, stamp_height: 20.0 };
+  const decorations = { top: { image: { file: PICTURE, depth: 1.0, clearance: 0.0 } } };
+  const stamp = { text_text: "HI", text_size: 14.0, text_depth: 0.6, text_clearance: 0.0, stamp_width: 40.0, stamp_height: 20.0 };
   const volumes = {};
   for (const [what, design] of [["plain", lidDesign({}, null)], ["decorated", lidDesign(decorations, null)],
     ["stamped", lidDesign(decorations, stamp)]]) {
