@@ -132,3 +132,27 @@ test("a band too deep for its corners, or round a frame, is a problem", () => {
   problems = caseDesign("Frame", { around: { text: { text: "x" } } }).problems().map((p) => p[0]);
   assert.match(problems.join("\n"), /its around decoration isn't made/);
 });
+
+test("at a bevel's corners the band's pieces are mitred: its floor is the outline 1mm in, nothing past it", () => {
+  for (const [style, centre] of [["Bevelled", "front"], ["Bevelled", "back"], ["Square", "left"]]) {
+    const kase = caseDesign(style, {}, { band_centre: centre }).cases[0];
+    const path = band.bandPath(kase);
+    const [v0, v1] = path.height;
+    kernel.scope(() => {
+      // All the way round, 1mm deep: the case's outline less that outline 1mm in, all the way up.
+      const all = kernel.Section.square(path.length + 10.0, v1 - v0).translate(-path.length / 2.0 - 5.0, v0);
+      const ring = band.bandSolid(kase, all, -1.0, 0.0, path);
+      assert.equal(ring.Solids.length, 1, style);
+      const [kind, c] = band.outsideCorner(kase);
+      const t = kase.wall_thickness;
+      const outline = (inset) => {
+        const [x0, y0, x1, y1] = [-t + inset, -t + inset, kase.width + t - inset, kase.depth + t - inset];
+        // (A bevel's cut corner, moved in, is still at 45 degrees, its sides (2 - root 2) shorter for each mm in.)
+        const k = kind === "bevel" ? c - inset * (2.0 - Math.SQRT2) : 0.0;
+        return (x1 - x0) * (y1 - y0) - 2 * k * k;
+      };
+      const expected = (outline(0.0) - outline(1.0)) * (v1 - v0);
+      assert.ok(Math.abs(ring.Volume - expected) < 0.05, `${style} ${centre}: ${ring.Volume} not ${expected}`);
+    });
+  }
+});
