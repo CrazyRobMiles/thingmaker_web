@@ -295,3 +295,49 @@ test("a case's lid can come down its sides, so it meets the base lower down", ()
   const low = new Design({ cases: [boxCase("c", { height: 30.0, join_drop: 26.0 })] });
   assert.match(low.problems()[0][0], /leaves no base walls below its skirt; make it at most 23\.8/);
 });
+
+test("a case sized by hand keeps its own width and depth: an empty box, or grown to fit what's in it", () => {
+  const design = new Design({ cases: [boxCase("a"), boxCase("b", { own_size: true, min_width: 50.0, min_depth: 30.0 }),
+    boxCase("c", { min_width: 20.0 })] });
+  design.placements.push(new Placement("pi", "Pi3APlus", "a"));
+  design.relayout();
+  const [a, b, c] = design.cases;
+  assert.ok(a.width > 50.0 && a.depth > 30.0, `${a.width} x ${a.depth}`);
+  // The others share theirs; the one sized by hand is its own size.
+  assert.deepEqual([c.width, c.depth], [a.width, a.depth]);
+  assert.deepEqual([b.width, b.depth], [50.0, 30.0]);
+  // Saved and loaded, it's still its own size.
+  const back = Design.from_dict(JSON.parse(JSON.stringify(design.to_dict())));
+  assert.equal(back.case("b").own_size, true);
+  assert.deepEqual([back.case("b").width, back.case("b").depth], [50.0, 30.0]);
+  assert.equal(back.case("a").to_dict().own_size, undefined);
+  // Too small for what's put in it, it grows to fit.
+  design.placements.push(new Placement("pi2", "Pi3APlus", "b"));
+  design.relayout();
+  assert.deepEqual([b.width, b.depth], [a.width, a.depth]);
+  // Set by an edit; and hinged to a case of another size, it's a problem.
+  const edited = applyEdit(new Design({ cases: [boxCase("x"), boxCase("y")] }).to_dict(),
+    { op: "set", kind: "case", id: "y", field: "own_size", value: true });
+  assert.ok(edited.ok, edited.message);
+  const hinged = new Design({ cases: [boxCase("x", { min_width: 60.0, min_depth: 40.0 }),
+    boxCase("y", { own_size: true, min_width: 40.0, min_depth: 40.0 })] });
+  hinged.hinges.push(new HingeSpec("h", ["x", "y"]));
+  hinged.relayout();
+  assert.match(hinged.problems().map((p) => p[0]).join("\n"), /Hinge h: it joins cases x .* and y .* which aren't the same size/);
+  hinged.case("y").min_width = 60.0;
+  hinged.relayout();
+  assert.doesNotMatch(hinged.problems().map((p) => p[0]).join("\n"), /aren't the same size/);
+});
+
+test("an empty case sized by hand builds as a box of that size", () => {
+  const design = new Design({ cases: [boxCase("box", { own_size: true, min_width: 70.0, min_depth: 45.0, height: 25.0 })] });
+  design.relayout();
+  kernel.scope(() => {
+    const [shapes] = buildParts(design, { log: () => {} });
+    const [, problems] = check(design, shapes);
+    assert.deepEqual(problems, []);
+    const [x0, x1, y0, y1] = shapes["box.base"].bounds();
+    const t = design.cases[0].wall_thickness;
+    assert.ok(Math.abs(x1 - x0 - (70.0 + 2 * t)) < 1e-6 && Math.abs(y1 - y0 - (45.0 + 2 * t)) < 1e-6, `${x1 - x0} x ${y1 - y0}`);
+  });
+});

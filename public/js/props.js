@@ -18,6 +18,7 @@ const DECORATION_SPINS = {
   angle: [-360, 360, 5, 1], across: [-1000, 1000, 1, 1], up: [-1000, 1000, 1, 1], size: [0.5, 500, 1, 1], zoom: [0.01, 100, 0.1, 2],
   depth: [0.1, 50, 0.1, 2], gap: [0, 20, 0.1, 1], threshold: [0, 255, 5, 0], columns: [1, 512, 1, 0], colours: [1, 16, 1, 0],
   spacing: [0, 0.45, 0.05, 2], line_width: [0.1, 20, 0.1, 2], detail: [0.05, 5, 0.05, 2], clearance: [0, 2, 0.05, 2],
+  tile_size: [1, 200, 0.5, 1], tile_gap: [-50, 200, 0.5, 1], tile_angle: [0, 360, 5, 1], seed: [0, 99999, 1, 0],
 };
 
 function el(tag, attrs = {}, ...children) {
@@ -307,8 +308,27 @@ function caseProps(form, ctx, c) {
     form.row("Outside", `${fmtG(roundTo(c.width + outside))} x ${fmtG(roundTo(c.depth + outside))} mm`,
       "The frame's size, outside edge to outside edge.");
   } else {
-    form.row("Inside width x depth", `${fmtG(c.width)} x ${fmtG(c.depth)} mm`,
-      "Worked out from what's placed in it: every case gets the width and depth the largest one needs, or the largest minimum.");
+    // Its own size, typed in (kept as its minimums: it still grows if what's in it needs more room).
+    form.add(form.check("Size set by hand", !!c.own_size, async (v) => {
+      if (v) {
+        // (Starting from the size it is now.)
+        await set("min_width", c.width);
+        await set("min_depth", c.depth);
+      }
+      return set("own_size", v);
+    }, { tip: "Give this case a width and depth of its own, typed in - for an empty box, or one bigger than what's in it " +
+      "needs. Otherwise every case gets the width and depth the largest one needs." }));
+    if (c.own_size) {
+      const tip = "This case's inside size (mm). If what's placed in it needs more room, it's made bigger.";
+      form.row("Inside width", form.spin(c.width, (v) => set("min_width", v), { lo: 1, hi: 2000 }), tip);
+      form.row("Inside depth", form.spin(c.depth, (v) => set("min_depth", v), { lo: 1, hi: 2000 }), tip);
+      if (c.width > c.min_width + 1e-6 || c.depth > c.min_depth + 1e-6) {
+        form.note(`(Bigger than set: what's in it needs ${fmtG(c.width)} x ${fmtG(c.depth)}mm.)`);
+      }
+    } else {
+      form.row("Inside width x depth", `${fmtG(c.width)} x ${fmtG(c.depth)} mm`,
+        "Worked out from what's placed in it: every case gets the width and depth the largest one needs, or the largest minimum.");
+    }
   }
   // (A frame's parts are its back, picture and frame.)
   const frameLabels = {
@@ -318,7 +338,7 @@ function caseProps(form, ctx, c) {
   for (let [name, , label] of meta.caseFields.slice(1)) {
     if (name === "width" || name === "depth") continue;
     if (frame && (name === "lid_height" || name === "join_drop")) continue; // (no skirt on a frame's plate)
-    if (frame && (name === "min_width" || name === "min_depth")) continue; // (set as the picture's size, above)
+    if ((frame || c.own_size) && (name === "min_width" || name === "min_depth")) continue; // (set as the picture's, or the case's, size, above)
     // Only Rounded and Bevelled cases, and frames that aren't flat, have shaped edges.
     if (name === "edge" && !meta.edgeStyles.includes(c.style) && !(frame && c.frame_profile !== "flat")) continue;
     if (frame && frameLabels[name]) label = frameLabels[name];
@@ -335,7 +355,10 @@ function caseProps(form, ctx, c) {
     form.row(name === "edge" ? "Edge" : label.split(" (mm)")[0], form.spin(c[name], (v) => set(name, v),
       { lo: minimum ? 0 : 0.5, hi: 2000 }), label);
   }
-  if (!frame) form.note("Width and depth follow what's placed in the cases (all cases but picture frames share them); a minimum of 0 means just fit it.");
+  if (!frame && !c.own_size) {
+    form.note("Width and depth follow what's placed in the cases (all cases but picture frames, and those sized by hand, share them); " +
+      "a minimum of 0 means just fit it.");
+  }
   const driver = ctx.design.hinges.find((h) => h.cases[1] === id);
   if (driver) form.note(`Placed by hinge ${driver.id} (see its open angle).`);
   else {
@@ -581,7 +604,13 @@ function layerFields(form, ctx, kind, settings, set, owner, preview) {
     const value = settings[fieldName];
     const setValue = (v) => set(fieldName, v);
     let widget;
-    if (choices) widget = form.combo(choices, value, setValue);
+    if (choices) {
+      widget = form.combo(choices, value, async (v) => {
+        // (A pattern's tiles show the case between them: the picture's lightest colour left out.)
+        if (fieldName === "style" && v === "pattern" && settings.leave_out === "none") await set("leave_out", "lightest");
+        return setValue(v);
+      });
+    }
     else if (typeof dflt === "string") {
       widget = form.line(value, setValue);
       if (fieldName === "file") {
@@ -603,12 +632,22 @@ function layerFields(form, ctx, kind, settings, set, owner, preview) {
           return b;
         });
         if (pick.length) widget = [widget, el("span", { class: "picks" }, ...pick)];
+      } else if (fieldName === "tile_colours") {
+        // (The palette's colours, to add to the list; and clearing it.)
+        const listed = String(value).split(/[\s,;]+/).filter(Boolean);
+        const pick = paletteColours(ctx).map((c, i) => {
+          const b = el("button", { type: "button", class: "swatch pick", style: `background:${c}`, title: `Add filament ${i + 1}: ${c}` });
+          b.addEventListener("click", () => setValue([...listed, c].join(" ")));
+          return b;
+        });
+        widget = [widget, el("span", { class: "picks" }, ...pick, button("Clear", () => setValue(""), { cls: "small", disabled: !listed.length }))];
       }
     } else {
       let [lo, hi, step, decimals] = DECORATION_SPINS[fieldName] || [0, 1000, 0.5, 1];
       // (No more colours than the palette has filaments for the printer - and one more if one's left out.)
       if (fieldName === "colours" && paletteColours(ctx).length) hi = paletteColours(ctx).length + (settings.leave_out === "none" ? 0 : 1);
-      const unit = fieldName === "angle" ? "deg" : ["across", "up", "size", "depth", "gap", "line_width", "detail", "clearance"].includes(fieldName) ? "mm" : "";
+      const unit = ["angle", "tile_angle"].includes(fieldName) ? "deg"
+        : ["across", "up", "size", "depth", "gap", "line_width", "detail", "clearance", "tile_size", "tile_gap"].includes(fieldName) ? "mm" : "";
       widget = form.spin(value, setValue, { lo, hi, step, decimals, unit });
     }
     form.row(`  ${paramLabel(fieldName)}`, widget, label);

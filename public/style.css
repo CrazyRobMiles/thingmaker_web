@@ -196,6 +196,10 @@ input:focus, select:focus, textarea:focus, button:focus-visible { outline: 2px s
 #status { overflow: hidden; text-overflow: ellipsis; }
 #status.flash { color: var(--danger); }
 #built-label { color: var(--muted); }
+#log-button { padding: 0 8px; font-size: 11px; }
+.log-head span { display: flex; align-items: center; gap: 8px; }
+#log .log-error { color: var(--danger); }
+#log .log-time { color: var(--muted); }
 #busy { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; color: var(--accent, #2a6fdb); }
 #busy[hidden] { display: none; }
 #busy .spinner {

@@ -81,7 +81,7 @@
 </main>
 
 <section id="log-panel" hidden>
-  <div class="log-head"><h2>Build log</h2><button type="button" id="log-close" title="Hide the build log">&times;</button></div>
+  <div class="log-head"><h2>Log</h2><span><button type="button" id="log-clear" class="small" title="Clear the log">Clear</button><button type="button" id="log-close" title="Hide the log">&times;</button></span></div>
   <pre id="log"></pre>
 </section>
 
@@ -89,6 +89,7 @@
   <span id="status">Click a surface to select it, right-click it to add a device or subassembly. Drag one to move it.</span>
   <span id="busy" hidden><span class="spinner"></span><span id="busy-text"></span></span>
   <span id="built-label"></span>
+  <button type="button" id="log-button" title="Show the log: the messages shown here, and each build's">Log</button>
 </footer>
 
 <div id="context-menu" class="popup" hidden></div>

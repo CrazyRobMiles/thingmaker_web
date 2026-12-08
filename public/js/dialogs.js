@@ -239,15 +239,25 @@ export function addCaseDialog(meta, caseId) {
     fields[name] = input;
     rows.push(el("label", { title: label }, name === "edge" ? "Edge (Rounded, Bevelled)" : label.split(" (mm)")[0]), input);
   }
+  // (Its own size: the minimum width and depth, or 100 x 80 if they're 0.)
+  const ownSize = el("input", { type: "checkbox", title: "Give this case a width and depth of its own (the minimums), not the " +
+    "other cases' - for an empty box" });
   const values = () => {
     const out = { style: style.value };
     for (const [name, input] of Object.entries(fields)) out[name] = Number(input.value);
+    if (ownSize.checked) {
+      out.own_size = true;
+      if (!(out.min_width > 0)) out.min_width = 100.0;
+      if (!(out.min_depth > 0)) out.min_depth = 80.0;
+    }
     return [idInput.value.trim(), out];
   };
   return modal("Add case", () => ({
     body: el("div", { class: "form" }, el("label", {}, "Id"), idInput, el("label", {}, "Style"), style, rows,
+      el("label", { title: ownSize.title }, "Size set by hand"), ownSize,
       el("div", { class: "note wide" }, "Width and depth follow the devices and subassemblies you place in the case, and every case in " +
-        "the design gets the same width and depth. Set a minimum to keep it from being smaller than that.")),
+        "the design gets the same width and depth. Set a minimum to keep it from being smaller than that. Tick Size set by hand " +
+        "for a case of its own size - an empty box: the minimum width and depth are its size (100 x 80 if they're 0).")),
     buttons: [["Cancel", null], ["OK", values, "primary"]],
     onEnter: (close) => close(values()),
   }));

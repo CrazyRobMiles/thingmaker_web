@@ -89,9 +89,11 @@ Help menu: **Editor help (F1)**, a pop-up guide to all this
   a problem to select what it's about).
 - The real parts are rebuilt a moment after every change, and shown in
   place of the layout (with see-through lids). **Build** writes the STL
-  files; the build log shows each step and the button becomes **Stop
+  files; the log shows each step and the button becomes **Stop
   build** while it runs. The status bar says whether the STL files match
-  the design.
+  the design. Every message the status bar shows is kept in the log too,
+  with its time (errors in red), above each build's steps: **Log** on the
+  status bar shows or hides it, and **Clear** empties it.
 - **Print parts** shows the printable parts side by side - this design's,
   or any STL file or folder chosen with **File > Open STL files**, reloaded
   when the files change.
@@ -325,7 +327,12 @@ The design is laid out again after every change.
   default). They stay with those sides when the device is turned.
 - **Case sizes:** every case gets the same width and depth: the largest any
   case needs for its devices' footprints, or the largest
-  `min_width`/`min_depth`. A case with its own position keeps its centre
+  `min_width`/`min_depth` - but a case sized by hand (**Size set by hand**
+  in its properties, or in Add case; `own_size: true` in the file) has a
+  width and depth of its own: its `min_width`/`min_depth`, made bigger only
+  if what's placed in it needs more room. That's how to make an empty box
+  of any size, or one box bigger than the others. Hinged to a case of
+  another size, it's a problem. A case with its own position keeps its centre
   where it was as it grows or shrinks; a hinged case follows its hinge.
 - **Shaped corners:** in a case whose inside corners are rounded or
   bevelled (MusicBox, and Rounded or Bevelled
@@ -608,7 +615,7 @@ jigsaws make them: the picture shrunk to `columns` pixels across and its
 colours found there by median cut, as Pillow does it), a `mosaic`, `dots`
 or `lines` grid of a few colours, or `vector`
 lines traced round (`trace: outlines`) or along (`trace: centre`) its
-patches of colour. Each inlay is a part of its own,
+patches of colour, or a `pattern` (below). Each inlay is a part of its own,
 `<part>.deco.<surface>.<layer>.stl`, in the same frame as the part, for
 loading into the slicer together as one object. Each inlay sits in a pocket 0.01mm bigger
 all round than itself, and pieces of one that would only touch at a corner
@@ -626,6 +633,35 @@ clearance unless set otherwise, the best of the test print. `dither: yes` dither
 posterise, mosaic, dots or lines picture between its colours
 (Floyd-Steinberg), for the shades between them. Text and pictures on the
 top read the right way up from the front of the case, as on the walls.
+
+**Patterns:** a `pattern` picture is made `tile_size` mm wide, posterised as
+`fill` posterises it (to `colours`, leaving out `leave_out` - lightest, by
+default, so the case shows between and round the tiles) and repeated all
+over the face, or right round the band, as tiles `tile_gap` mm apart:
+
+- `tiling`: `grid` (rows and columns, centred on the face), `brick` (every
+  other row moved half a tile along) or `random` (scattered evenly at
+  random, as thickly as a grid would have them; where they overlap, the
+  later's on top);
+- `tile_turn`: `none`; `step`, each tile turned `tile_angle` degrees more
+  than the last (rows from the bottom, left to right); or `random`, each
+  turned a random multiple of `tile_angle` (0: any angle). Turned tiles are
+  spaced by the most the picture reaches across and up at any of the
+  angles they're turned to, so they don't run into each other: `tile_gap`
+  is the least space between them;
+- `tile_colours` (`"#c03030 #2050c0 #f0c020"`): each tile's colours, darkest
+  first, printed in these in turn, starting at its own place in the list:
+  one further along for each tile (`colour_order: sequence`), or at random
+  (`random`). Each colour is an inlay part of its own (`image1` is the
+  list's first). Empty, the tiles are in the picture's own colours (or its
+  `palette`'s);
+- `seed`: what the random choices start from; change it for another
+  arrangement (the same seed gives the same one every time).
+
+`angle`, `across` and `up` turn and move the whole pattern. Round the band,
+a pattern that isn't turned or moved goes right round without a join: a
+whole number of columns (their gap stretched a little to fit), the tiles
+cut off at one end carrying on, turned and coloured alike, at the other.
 
 **Colours:** a `fill`, `posterise`, mosaic or `vector` picture is reduced to
 `colours` colours (found once, from a copy of the picture 200 pixels

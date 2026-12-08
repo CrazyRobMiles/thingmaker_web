@@ -55,7 +55,10 @@ window.thingmaker = { state, view: view3d, select };
 let statusTimer = null;
 const DEFAULT_STATUS = "Click a surface to select it, right-click it to add a device or subassembly. Drag one to move it.";
 
+/** Show `text` in the status bar for `ms` (0: until the next), and keep it
+in the log; `flash`: it's an error, shown in red. */
 function status(text, ms = 6000, flash = false) {
+  logMessage(text, flash);
   const s = $("#status");
   s.textContent = text;
   s.classList.toggle("flash", flash);
@@ -989,10 +992,33 @@ function showBuildRunning(running) {
   b.classList.toggle("running", running);
 }
 
-function logLine(text) {
+// (The most lines the log keeps: the earliest go first.)
+const LOG_LINES = 2000;
+
+/** Add a line to the log: `text`, after `time` if given; `error`: in red. */
+function logLine(text, error = false, time = "") {
   const log = $("#log");
-  log.textContent += text + "\n";
+  const line = document.createElement("div");
+  if (error) line.className = "log-error";
+  if (time) line.append(Object.assign(document.createElement("span"), { className: "log-time", textContent: `${time}  ` }));
+  line.append(String(text));
+  log.append(line);
+  while (log.childElementCount > LOG_LINES) log.firstElementChild.remove();
   log.scrollTop = log.scrollHeight;
+}
+
+/** A status message in the log, with the time. */
+function logMessage(text, error = false) {
+  if (!text || text === DEFAULT_STATUS) return;
+  logLine(text, error, new Date().toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit" }));
+}
+
+function showLog(show) {
+  if ($("#log-panel").hidden !== !show) {
+    $("#log-panel").hidden = !show;
+    view3d.resize();
+  }
+  if (show) $("#log").scrollTop = $("#log").scrollHeight;
 }
 
 /** Start a build - or, while one is running, stop it. */
@@ -1010,17 +1036,20 @@ async function build() {
   const snapshot = state.design;
   const res = await api.post("/api/build", { design: snapshot, path: state.path });
   if (!res.ok) {
-    status(res.message, 5000);
+    status(res.message, 5000, true);
+    showLog(true);
     return;
   }
-  $("#log").textContent = "";
-  $("#log-panel").hidden = false;
-  view3d.resize();
+  // (What went before stays, above the build's.)
+  logLine("");
+  logLine(`-- Build, ${new Date().toLocaleString()} --`);
+  showLog(true);
   state.build = { id: res.id, snapshot };
   showBuildRunning(true);
   status("Writing the STL files... (Stop build to cancel)", 0);
   api.buildEvents(res.id, {
-    line: logLine,
+    // (Its errors in red.)
+    line: (text) => logLine(text, /\b(error|failed)\b/i.test(String(text))),
     end: (result) => {
       state.build = null;
       showBuildRunning(false);
@@ -1028,7 +1057,7 @@ async function build() {
         logLine("Build stopped.");
         status("Build stopped", 10000);
       } else if (result.result !== "built") {
-        status("Build FAILED - see the build log", 10000, true);
+        status("Build FAILED - see the log", 10000, true);
       } else {
         for (const p of result.problems || []) logLine("WARNING: " + p);
         state.builtSnapshot = snapshot;
@@ -1249,10 +1278,9 @@ for (const box of document.querySelectorAll("[data-option]")) {
     refreshScene();
   });
 }
-$("#log-close").addEventListener("click", () => {
-  $("#log-panel").hidden = true;
-  view3d.resize();
-});
+$("#log-close").addEventListener("click", () => showLog(false));
+$("#log-clear").addEventListener("click", () => $("#log").replaceChildren());
+$("#log-button").addEventListener("click", () => showLog($("#log-panel").hidden));
 
 // The splitter between the view and the side panel.
 {
