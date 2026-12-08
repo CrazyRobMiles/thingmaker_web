@@ -10,6 +10,7 @@ import { byCategory } from "./groups.js";
 import { helpDialog } from "./help.js";
 import { renderProps, SNAP } from "./props.js";
 import * as recovery from "./recovery.js";
+import { VERSION } from "./version.js";
 import { View, matrix4, meshGeometry, parseStl, surfaceAt } from "./scene.js";
 import { fmtG, roundHalfEven } from "/lib/numbers.js";
 
@@ -126,7 +127,7 @@ function updateBuiltLabel() {
 
 function updateTitle() {
   const name = state.path ? state.path.replace(/^.*[\\/]/, "") : "unsaved";
-  document.title = `${state.design.name}${state.dirty ? " *" : ""} - ${name} - thingmaker`;
+  document.title = `${state.design.name}${state.dirty ? " *" : ""} - ${name} - thingmaker ${VERSION}`;
 }
 
 // -- edits --
@@ -373,7 +374,13 @@ function rebuildTree() {
   };
   const d = state.design;
   const root = item(`Design: ${d.name}`, null);
-  const cases = item(`Cases (${d.cases.length})`, null);
+  // (Clicking the design shows its own properties: its printer, colours and palette.)
+  const designRow = root.firstChild;
+  designRow.className = "row design-row";
+  designRow.title = "The design's properties: its name, printer, colours and palette";
+  designRow.dataset.key = "design";
+  designRow.addEventListener("click", () => select(null));
+  const cases = item(`Things (${d.cases.length})`, null, "The cases, and the devices and subassemblies on each");
   const caseList = el("ul");
   for (const c of d.cases) {
     const ci = item(`${c.id} - ${c.style} ${fmtG(c.width)} x ${fmtG(c.depth)} x ${fmtG(c.height)}`, ["case", c.id]);
@@ -395,7 +402,7 @@ function rebuildTree() {
 }
 
 function syncTreeSelection() {
-  const want = state.selection && state.selection[0] !== "surface" ? JSON.stringify(state.selection) : null;
+  const want = !state.selection ? "design" : state.selection[0] !== "surface" ? JSON.stringify(state.selection) : null;
   for (const row of document.querySelectorAll("#tree .row[data-key]")) {
     const on = row.dataset.key === want;
     row.classList.toggle("selected", on);

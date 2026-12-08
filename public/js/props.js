@@ -161,6 +161,13 @@ function designProps(form, ctx) {
   const printers = ctx.meta.printers || ["P1S"];
   form.row("Printer", form.combo(printers, ctx.design.printer || printers[0], (v) => ctx.change({ op: "set_printer", printer: v }, false)),
     "The Bambu Lab printer Build's Bambu Studio project (print/<design name>.3mf) is set up for: its bed, filaments and settings");
+  const colourings = ctx.meta.colourings || ["inlays"];
+  const colouringNames = { inlays: "Inlays", painted: "Painted" };
+  form.row("Colours", form.combo(colourings.map((c) => [c, colouringNames[c] || c]), ctx.design.colouring || colourings[0],
+    (v) => ctx.change({ op: "set_colouring", colouring: v })),
+    "How the Bambu Studio project colours text and pictures. Inlays: each colour a part of its own, set in a pocket " +
+    "(Clearance and Depth apply). Painted: each part one piece with the colours painted on its surface, as Bambu Studio's " +
+    "colour painting does - the colours meet with no gap, and the slicer decides how deep they go");
   paletteProps(form, ctx);
   form.note("Start with Add case. Click a case surface to select it (hide Lids to reach the inside), then right-click it to " +
     "add a device or a subassembly. Drag them to move them; arrow keys nudge, R rotates. Join cases with Add hinge. Build " +
@@ -633,14 +640,8 @@ function layerFields(form, ctx, kind, settings, set, owner, preview) {
         });
         if (pick.length) widget = [widget, el("span", { class: "picks" }, ...pick)];
       } else if (fieldName === "tile_colours") {
-        // (The palette's colours, to add to the list; and clearing it.)
-        const listed = String(value).split(/[\s,;]+/).filter(Boolean);
-        const pick = paletteColours(ctx).map((c, i) => {
-          const b = el("button", { type: "button", class: "swatch pick", style: `background:${c}`, title: `Add filament ${i + 1}: ${c}` });
-          b.addEventListener("click", () => setValue([...listed, c].join(" ")));
-          return b;
-        });
-        widget = [widget, el("span", { class: "picks" }, ...pick, button("Clear", () => setValue(""), { cls: "small", disabled: !listed.length }))];
+        tileColours(form, ctx, value, setValue, label);
+        continue;
       }
     } else {
       let [lo, hi, step, decimals] = DECORATION_SPINS[fieldName] || [0, 1000, 0.5, 1];
@@ -653,6 +654,43 @@ function layerFields(form, ctx, kind, settings, set, owner, preview) {
     form.row(`  ${paramLabel(fieldName)}`, widget, label);
   }
   if (kind === "image" && settings.style !== "outline" && settings.file) pictureColours(form, ctx, owner, settings, set, preview);
+}
+
+/** A pattern's tile colours (`value`, hex colours separated by spaces): the
+list in order as swatches (click one to take it out), the palette's
+colours and a colour picker to add to it, and the list as text to type in.
+`setValue(text)` changes it; `tip` is the field's description. */
+function tileColours(form, ctx, value, setValue, tip) {
+  const listed = String(value).split(/[\s,;]+/).filter(Boolean);
+  const palette = paletteColours(ctx);
+  const filament = (c) => {
+    const i = palette.indexOf(c.toLowerCase());
+    return i < 0 ? "" : ` (filament ${i + 1})`;
+  };
+  const add = (c) => setValue([...listed, c].join(" "));
+  const chosen = listed.map((c, i) => {
+    const b = el("button", { type: "button", class: "swatch pick", style: `background:${c}`,
+      title: `Tile colour ${i + 1}: ${c}${filament(c)} - click to take it out` });
+    b.addEventListener("click", () => setValue(listed.filter((_, j) => j !== i).join(" ")));
+    return b;
+  });
+  form.row("  Tile colours", [
+    chosen.length ? el("span", { class: "picks tile-list" }, ...chosen) : el("span", { class: "unit" }, "the picture's own"),
+    button("Clear", () => setValue(""), { cls: "small", disabled: !listed.length }),
+  ], tip);
+  const picks = palette.map((c, i) => {
+    const b = el("button", { type: "button", class: "swatch pick", style: `background:${c}`, title: `Add filament ${i + 1}: ${c}` });
+    b.addEventListener("click", () => add(c));
+    return b;
+  });
+  const other = el("input", { type: "color", value: listed.length ? listed[listed.length - 1] : "#808080",
+    title: "Add another colour (not one of the palette's)" });
+  other.addEventListener("change", () => add(other.value));
+  form.row("    Add", [el("span", { class: "picks" }, ...picks), other],
+    "Click a filament's colour, or choose another, to add it to the end of the list");
+  const text = form.line(listed.join(" "), setValue);
+  text.title = "The tile colours as hex values (e.g. #c03030 #2050c0), separated by spaces - type or paste them here";
+  form.add(el("div", { class: "tile-text" }, text));
 }
 
 // The last few colour previews, by what they were made from, so the panel

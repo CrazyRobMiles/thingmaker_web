@@ -129,6 +129,7 @@ input:focus, select:focus, textarea:focus, button:focus-visible { outline: 2px s
 #tree li > .row:hover { background: #f0f3f8; }
 #tree li > .row.selected { background: var(--accent-soft); outline: 1px solid #b7c8ea; }
 #tree .group { color: var(--muted); cursor: default; }
+#tree .design-row { font-weight: 600; }
 
 /* problems */
 #problems { list-style: none; margin: 0; padding: 0; }
@@ -161,6 +162,10 @@ input:focus, select:focus, textarea:focus, button:focus-visible { outline: 2px s
 #props .picks { display: inline-flex; flex-wrap: wrap; gap: 3px; margin-left: 6px; vertical-align: middle; }
 #props button.swatch.pick { padding: 0; cursor: pointer; }
 #props button.swatch.pick.chosen { outline: 2px solid #3a7bd5; outline-offset: 1px; }
+#props .picks.tile-list { margin-left: 0; }
+#props .row .field > input[type=color] { flex: none; width: 28px; height: 22px; padding: 0; border: 1px solid #888; }
+#props .tile-text { margin: 2px 0 6px; }
+#props .tile-text input { width: 100%; box-sizing: border-box; font-family: monospace; font-size: 12px; }
 #props button.small { padding: 1px 6px; font-size: 12px; }
 #props .mapping { display: flex; flex-direction: column; gap: 3px; margin: 2px 0 8px; }
 #props .map-row { display: grid; grid-template-columns: 18px 14px 1fr 18px; align-items: center; gap: 6px; }

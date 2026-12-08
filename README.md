@@ -86,7 +86,10 @@ Help menu: **Editor help (F1)**, a pop-up guide to all this
   removes it and **F** fits the view.
 - The panel on the right shows the design tree (untick an item to hide it
   in the view), the selected thing's settings, and the problems list (click
-  a problem to select what it's about).
+  a problem to select what it's about). Click the design at the top of the
+  tree for its own settings - its name, **Printer**, **Colours** and
+  **Palette**; under it, **Things** lists the cases, each with the devices
+  and subassemblies on it, and **Hinges** the hinges.
 - The real parts are rebuilt a moment after every change, and shown in
   place of the layout (with see-through lids). **Build** writes the STL
   files; the log shows each step and the button becomes **Stop
@@ -130,6 +133,30 @@ Build output goes to `output/<design file name>/`:
   filaments than the printer has, or a part too big for its bed, is a
   warning. Each Build replaces this
   file, so save a project you've changed in the slicer under another name.
+- **Colours: inlays or painted.** A design's **Colours** (in its
+  properties, beside Printer; `colouring` in the file) says how the project
+  colours its text and pictures. **Inlays** (the default): as above, each
+  colour a part of its own set in a pocket. **Painted**: each printed part is
+  one mesh, and its text and pictures are painted on its surface in their
+  filaments, as Bambu Studio's own colour painting stores it (each
+  triangle's `paint_color`). The colours meet with nothing between them, and
+  the slicer decides how far in from the surface each goes - no further than
+  the deepest text or picture's depth (the project's "Maximum width of a
+  segmented region", which Bambu Studio otherwise leaves unlimited, carrying
+  a colour painted on a wall right across each layer). It's set for each
+  object as well as the project: Bambu Studio doesn't show the project's
+  setting, and puts it back to unlimited when it saves the project. Clearance doesn't
+  matter. The filaments are chosen just
+  as for inlays (the **filament** setting, the palette, or one per colour);
+  recolour them in Bambu Studio by changing a filament's colour, or by
+  mapping filaments to AMS slots when sending the print, and repaint any
+  area by hand with its painting tool. To make the one mesh, the part's
+  pockets are cut exactly as drawn and each inlay is made 0.01mm bigger all
+  round and deeper (`PAINT_OVERLAP`, in `lib/builder.js`), then they're
+  joined, and each triangle that came from an inlay's surface is painted
+  its filament. The STLs in `print/` are still the part and its inlays
+  apart (the part's pockets as drawn, the inlays that hair bigger), and the
+  editor shows a painted design as it shows inlays.
 - **Palettes.** A design's **Palette** (in its properties; `palette` in the
   file, `{name, colours}`) is the filaments' colours it's printed in, slot 1
   first: slot 1 is the case's colour. The project's filaments are given its
