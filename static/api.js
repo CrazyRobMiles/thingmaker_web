@@ -4,6 +4,7 @@
 // server. The static build puts this in place of public/js/api.js.
 import { candidates, storedPath } from "../lib/files-browser.js";
 import { connect } from "./folder.js";
+import { fileStem } from "../lib/numbers.js";
 import * as fonts from "./fonts.js";
 import * as importer from "./importer.js";
 
@@ -184,7 +185,8 @@ async function startBuild({ design, path }) {
   await ready();
   if (!design.cases.length) return { ok: false, message: "Nothing to build - add a case first" };
   const id = String(++buildSeq);
-  const stem = path ? path.replace(/^.*\//, "").replace(/\.[^.]*$/, "") : "untitled";
+  // (As lib/builder.js's outputStem(): a design not saved yet is named after it.)
+  const stem = path ? path.replace(/^.*\//, "").replace(/\.[^.]*$/, "") : String(design.name || "").trim() ? fileStem(design.name) : "untitled";
   const [w, started] = worker(BUILDER, folder.handle);
   const run = { worker: w, lines: [], handlers: null, status: null };
   builds.set(id, run);

@@ -28,6 +28,11 @@ if (!fs.existsSync(path.join(folder, "index.html"))) {
 }
 http.createServer((req, res) => {
   let p = decodeURIComponent(new URL(req.url, "http://localhost").pathname);
+  // (A folder without its slash goes to it with one, as GitHub Pages does: postermaker/.)
+  if (!p.endsWith("/") && !path.extname(p) && fs.existsSync(path.join(folder, p, "index.html"))) {
+    res.writeHead(301, { Location: `${p}/` });
+    return res.end();
+  }
   if (p.endsWith("/")) p += "index.html";
   const file = path.join(folder, p);
   if (!path.resolve(file).startsWith(folder + path.sep)) {

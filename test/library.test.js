@@ -218,3 +218,18 @@ test("the Display HAT Mini's lid has its window, button and LED holes, and its b
   assert.throws(() => catalogue.make("DisplayHATMini", "hat", { pillarHeight: 2.0 }), /no room for its button caps/);
   assert.ok(catalogue.make("DisplayHATMini", "hat", { pillarHeight: 2.0, button_caps: "no" }));
 });
+
+test("a connector can start switched off, and be switched on", () => {
+  const off = new Placement("screen", "ESP32_S3_Touch_LCD_7", "c");
+  assert.deepEqual(off.connector_cuts, { screen: true, usb_uart: false, usb: false, sensor: false, i2c: false });
+  const on = new Placement("screen", "ESP32_S3_Touch_LCD_7", "c", { connector_cuts: { usb: true } });
+  assert.equal(on.connector_cuts.usb, true);
+  assert.equal(on.connector_cuts.usb_uart, false);
+  const design = new Design({ cases: [new CaseSpec("c", { style: "Square", height: 22, min_width: 200, min_depth: 118 })],
+    placements: [on] });
+  design.relayout();
+  assert.deepEqual(design.enabled_connector_cuts(design.placements[0]).map((cc) => cc.name), ["screen", "usb"]);
+  assert.deepEqual(design.problems(), []);
+  // (Kept as it was when the design's saved and read again.)
+  assert.equal(Design.from_dict(JSON.parse(design.dumps())).placements[0].connector_cuts.usb_uart, false);
+});

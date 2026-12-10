@@ -50,18 +50,18 @@ Where things are kept:
   letter for letter, so text lays out the same, though the letters' shapes
   differ a little (engraved text's volume is within a couple of percent).
   Design files still name `arial`, so they're unchanged.
-- **Build output**: `output/<design file name>/`.
+- **Build output**: `output/<design file name>/` (a design not saved yet: named after the design, as the file it's saved as is).
 
 ### The editor
 
 The toolbar has the File menu (New, Open, Save, Save As, Open STL files, New
-and Edit subassembly), Undo and Redo, Add case / hinge / device /
+and Edit subassembly), Undo and Redo, Add thing (a case) / hinge / device /
 subassembly, Delete, **Build (F5)**, the **Design** and **Print parts**
 views, the view options **Lids** and **Built model**, and the
 Help menu: **Editor help (F1)**, a pop-up guide to all this
 (`public/js/help.js` - keep it in step with this section), and **About**.
 
-- **A new design starts with one empty case** (`case1`), at startup and
+- **A new design starts with one empty case** (`thing1`), at startup and
   from File > New, so there's something to right-click straight away.
 
 - **Click a surface** to select it. Turn off **Lids** to reach the inside of
@@ -109,10 +109,10 @@ Help menu: **Editor help (F1)**, a pop-up guide to all this
   it lives in this browser only. Keeping your designs folder in git is the
   best backup of all.
 
-Build output goes to `output/<design file name>/`:
+Build output goes to `output/<design file name>/` (named after the design until it's saved):
 
 - `print/<part>.stl` holds each part in its printing orientation.
-- `print/<design name>.3mf` is a Bambu Studio project of the same parts,
+- `print/<design file name>.3mf` is a Bambu Studio project of the same parts,
   ready to slice: each printed part is a model of its own, on a plate of its
   own, with its decorations' and stamps' inlays already in place as parts of
   it. The case parts are set to filament 1, and each inlay to the filament
@@ -287,6 +287,42 @@ Node version can work on the same ones.
   again (it offers to).
 - **Pictures** are found and named as in the other versions (see "Picture
   paths" below), in the folder.
+- **Pictures on the faces.** With **Built model** off, each face's picture
+  is drawn on the face itself, where the build puts it (its zoom, angle and
+  position, clipped to the face; not a pattern's tiles), so you can place it
+  by eye; with it on, you see the inlays that will be printed.
+- **Posters and the poster maker.** A picture decoration's **Poster**
+  (`poster` in the file; a stamp's too) names a poster in the folder's
+  `posters/` (NAME.json): settings that pick out the picture's colours
+  before it's made into a fill, pattern or the rest - it stays the picture
+  it was, and is coloured by the poster each time it's built, so one poster
+  can colour any number of pictures, and changing it changes them all
+  (`lib/poster.js`). Fill, pattern and vector are then in exactly the
+  poster's colours, whatever **Colours** says. Fill suits a poster best
+  (its patches print as the poster's flat colours); choosing a poster for
+  an `outline` picture, which has no colours, makes it a fill. Posters are made in the
+  poster maker (File > Poster maker..., or **New...** / **Edit...** beside
+  a picture's Poster; it's at `postermaker/` on the site, and the Node
+  version builds designs with posters but hasn't the poster maker). Click
+  the picture to start a colour from what's there: every pixel within its
+  **Range** (how different it can look, in CIELAB) of the colour clicked
+  becomes that colour, all over the picture - one click on a daisy's middle
+  picks out every daisy's middle. Shift+click adds another sample to the
+  selected colour, so two or three shades of green become one; a colour's
+  **Resample** turns the pointer into an eyedropper, and the next click
+  takes its sample again from there (Esc stops it). **Undo** and **Redo**
+  (Ctrl+Z, Ctrl+Y) step back and forward through the changes. Pixels in no
+  colour's range go to the nearest colour, or to the one **Everything
+  else** names. **Soften** blurs the picture before matching (so speckled
+  areas come out as one), **Smooth edges** tidies the outlines, and
+  **Smallest patch** merges specks too small to print into what's round
+  them. Each colour is printed in its pixels' average colour, or in one of
+  the default palette's filaments (click its swatch). **Open picture...**
+  tries the poster on another picture; **Open poster...** changes another
+  poster, or starts a new one; **Save poster** (Ctrl+S) and **Save as...**
+  keep it in `posters/`. Opened from a picture's Poster, saving it makes it
+  that picture's poster straight away, and **Back to thingmaker** (saving
+  it first, if you like) closes the poster maker's tab.
 - **Bringing things in from elsewhere:** the site can only see its folder,
   so anything from elsewhere on the computer is copied into it, and named
   where it's been copied to, so it's found from then on (and on any
@@ -355,7 +391,7 @@ The design is laid out again after every change.
 - **Case sizes:** every case gets the same width and depth: the largest any
   case needs for its devices' footprints, or the largest
   `min_width`/`min_depth` - but a case sized by hand (**Size set by hand**
-  in its properties, or in Add case; `own_size: true` in the file) has a
+  in its properties, or in Add thing; `own_size: true` in the file) has a
   width and depth of its own: its `min_width`/`min_depth`, made bigger only
   if what's placed in it needs more room. That's how to make an empty box
   of any size, or one box bigger than the others. Hinged to a case of
@@ -573,6 +609,23 @@ into the inner half of the wall, so the walls need to be at least 2.7mm
 thick, and the lid at least 3mm tall; the problems list says if not. It
 works with every style that has retaining screws, and with panel cases.
 
+### Stands
+
+A case can stand up on one of its walls, leaning back: set **Stands on**
+(`"stand": "front"`, or `back`, `left` or `right`) and it gets two feet
+under that wall, for a case lying on its back (its floor) with its lid in
+front - a display through the lid, say - to stand up on, its lid facing
+forwards and tipped up by **Leans back** (`stand_tilt`, 15 degrees; 0 to
+45). Each foot is a part of its own (`<case>.foot1`, `<case>.foot2`), so the
+case still prints flat, and prints lying on its side: a wedge under the
+wall, its sole thickest under the lid's edge, reaching `stand_reach` (40mm)
+behind the floor's outside so it can't tip over backwards, with a brace up
+to `stand_height` (30mm) up the floor's outside. Each is screwed there with
+two 2.9mm self-tapping screws about 10mm long, through counterbored holes
+in the brace, into bosses (4mm tall) inside the floor; `stand_width` (12mm)
+is each foot's width, `stand_inset` (15mm) how far in it is from its end of
+the wall (`lib/stand.js`).
+
 ### Panel cases
 
 Tick **Bolted-together panels** (`"panels": true`) and a case's base is
@@ -637,16 +690,17 @@ there), or in `images/`. The example designs' pictures are in `images/`.
 Text uses any installed TrueType or OpenType font, by its file's name. A
 picture (PNG, JPEG, GIF or BMP) is drawn as an `outline` (its dark parts),
 `fill` (patches of a few colours, like a poster, fitting together with no
-gaps), `posterise` (square pixels, as the FreeCAD examples' mosaics and
+gaps), `blocks` (square pixels, as the FreeCAD examples' mosaics and
 jigsaws make them: the picture shrunk to `columns` pixels across and its
-colours found there by median cut, as Pillow does it), a `mosaic`, `dots`
+colours found there by median cut, as Pillow does it; it was called
+`posterise` before 1.25, and designs that say so still work), a `mosaic`, `dots`
 or `lines` grid of a few colours, or `vector`
 lines traced round (`trace: outlines`) or along (`trace: centre`) its
 patches of colour, or a `pattern` (below). Each inlay is a part of its own,
 `<part>.deco.<surface>.<layer>.stl`, in the same frame as the part, for
 loading into the slicer together as one object. Each inlay sits in a pocket 0.01mm bigger
 all round than itself, and pieces of one that would only touch at a corner
-(as a posterised picture's diagonal squares do) are parted by as much: parts
+(as a blocks picture's diagonal squares do) are parted by as much: parts
 that touched along an edge would share it between four faces, which slicers
 report as faces the wrong way round. `clearance` leaves more room than
 that: the inlay's made that much smaller all round in its pocket (the
@@ -657,7 +711,7 @@ whose walls are covered in inlaid samples, each wall one depth (0.4, 0.6,
 0.8 and 1mm) and along each the samples with 0, 0.05, 0.1, 0.15 and 0.2mm
 clearance, each labelled. Text and pictures are cut 1mm deep with 0.05mm
 clearance unless set otherwise, the best of the test print. `dither: yes` dithers a
-posterise, mosaic, dots or lines picture between its colours
+blocks, mosaic, dots or lines picture between its colours
 (Floyd-Steinberg), for the shades between them. Text and pictures on the
 top read the right way up from the front of the case, as on the walls.
 
@@ -690,10 +744,10 @@ a pattern that isn't turned or moved goes right round without a join: a
 whole number of columns (their gap stretched a little to fit), the tiles
 cut off at one end carrying on, turned and coloured alike, at the other.
 
-**Colours:** a `fill`, `posterise`, mosaic or `vector` picture is reduced to
+**Colours:** a `fill`, `blocks`, mosaic or `vector` picture is reduced to
 `colours` colours (found once, from a copy of the picture 200 pixels
 across, so they're the same in every style and at any size - but a
-posterised picture's are found in its own pixels, by median cut). Each is printed in a
+blocks picture's are found in its own pixels, by median cut). Each is printed in a
 filament, a part of its own named after the filament's number
 (`image1`, `image2` ...):
 
@@ -747,7 +801,7 @@ parameters as `text_<setting>` and `picture_<setting>`:
 ```json
 {"id": "logo", "type": "Stamp", "case": "main", "surface": "top", "mount": "outside",
  "params": {"stamp_width": 30, "text_text": "thingmaker", "picture_file": "images/camera.png",
-            "picture_style": "posterise", "picture_palette": "#202020 #f0f0f0 #c03030"}}
+            "picture_style": "blocks", "picture_palette": "#202020 #f0f0f0 #c03030"}}
 ```
 
 There's text if `text_text` says something, and a picture if
@@ -799,7 +853,7 @@ is pushed into the frame from behind and snaps in, as a snap-fit case's lid
 does: ridges round the inside of the frame, stopping short of its corners so
 its sides can spring out, click into a groove round the plate's edge, which
 needs a plate at least 1.6mm thick. The case's height is how far the frame
-stands out behind the picture. A hook hole - a keyhole for a screw or nail
+stands out behind the picture (15mm for a new frame). A hook hole - a keyhole for a screw or nail
 with a head up to 7mm across - is cut into the back of the frame's top rail,
 halfway along (`frame_hook: false` to leave it out); it needs the frame at
 least 12mm wide and 5.1mm deep. A simple frame has no back, so nothing can
@@ -878,7 +932,7 @@ So far:
 | Category | Devices (boxmaker class) |
 | --- | --- |
 | Processors | Raspberry Pi Pico (`PICO`), ESP32 DevKit (`DOITESP32`, by hand: boxmaker's own code for it fails), Wemos (`WEMOS`), Arduino Leonardo (`Leonardo`) |
-| Displays | small OLED (`SmallOled`), small OLED with window (`SmallOledHole`), 14-segment display (`Alpha14Seg`), ESP32 2.8" display (ESP32-2432S028R, not boxmaker's: from the maker's drawings), Pimoroni Display HAT Mini on a Pi Zero (`DisplayHATMini`, from Pimoroni's drawing, with printed button caps) |
+| Displays | small OLED (`SmallOled`), small OLED with window (`SmallOledHole`), 14-segment display (`Alpha14Seg`), ESP32 2.8" display (ESP32-2432S028R, not boxmaker's: from the maker's drawings), Pimoroni Display HAT Mini on a Pi Zero (`DisplayHATMini`, from Pimoroni's drawing, with printed button caps), Waveshare ESP32-S3 7" touch display (`ESP32_S3_Touch_LCD_7`: its back down through a hole in the lid, its glass lying on the lid, screwed from outside the floor through four pillars into its back plate - the case is made exactly the height for its **Glass thickness**, 2mm to start with, so measure yours; openings for its USB-C sockets and Sensor and I2C headers can be switched on) |
 | Sound | small speaker (`SmallSpeaker`), audio amplifier (`AudioAmplifier`) |
 | Lights | pixel ring with light pipes (`PixelRingLightPipeLid`), 8x8 NeoPixel matrices with light pipes (`NeoPixel8x8LidLightPipe`, `SmallNeoPixel8x8LidLightPipe`) |
 | Buttons and controls | rotary pot (`RotaryPot`), joystick (`Joystick`), push buttons (`MediumButton`, `BigButton` by hand, `HugeButton`) |

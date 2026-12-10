@@ -2,6 +2,7 @@
 // what every worker loads before it starts, and what each request needs
 // read first.
 import * as files from "#files";
+import * as poster from "../lib/poster.js";
 
 /** Mount the folder and read what thingmaker reads as it starts: the top of
 the folder, its fonts and its subassemblies. */
@@ -38,15 +39,26 @@ export async function loadLibraries() {
   await files.loadDir("/subassemblies", { recursive: true, contents: true });
 }
 
-/** Read every picture a design's decorations and stamps use. */
+/** Read the poster named `name` (lib/poster.js), if there is one. */
+async function loadPoster(name) {
+  try {
+    await files.loadFile("/" + poster.posterFile(name));
+  } catch (e) {
+    // (not a name a poster can have)
+  }
+}
+
+/** Read every picture a design's decorations and stamps use, and their posters. */
 export async function loadPictures(design) {
   for (const c of (design && design.cases) || []) {
     for (const layers of Object.values(c.decorations || {})) {
       if (layers.image && layers.image.file) await files.loadPicture(layers.image.file);
+      if (layers.image && layers.image.poster) await loadPoster(layers.image.poster);
     }
   }
   for (const spec of (design && design.devices) || []) {
     if (spec.params && spec.params.picture_file) await files.loadPicture(spec.params.picture_file);
+    if (spec.params && spec.params.picture_poster) await loadPoster(spec.params.picture_poster);
   }
 }
 

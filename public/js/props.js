@@ -160,7 +160,7 @@ function designProps(form, ctx) {
   form.row("Name", form.line(ctx.design.name, (t) => ctx.change({ op: "rename_design", name: t })));
   const printers = ctx.meta.printers || ["P1S"];
   form.row("Printer", form.combo(printers, ctx.design.printer || printers[0], (v) => ctx.change({ op: "set_printer", printer: v }, false)),
-    "The Bambu Lab printer Build's Bambu Studio project (print/<design name>.3mf) is set up for: its bed, filaments and settings");
+    "The Bambu Lab printer Build's Bambu Studio project (print/<design file name>.3mf) is set up for: its bed, filaments and settings");
   const colourings = ctx.meta.colourings || ["inlays"];
   const colouringNames = { inlays: "Inlays", painted: "Painted" };
   form.row("Colours", form.combo(colourings.map((c) => [c, colouringNames[c] || c]), ctx.design.colouring || colourings[0],
@@ -169,7 +169,7 @@ function designProps(form, ctx) {
     "(Clearance and Depth apply). Painted: each part one piece with the colours painted on its surface, as Bambu Studio's " +
     "colour painting does - the colours meet with no gap, and the slicer decides how deep they go");
   paletteProps(form, ctx);
-  form.note("Start with Add case. Click a case surface to select it (hide Lids to reach the inside), then right-click it to " +
+  form.note("Start with Add thing. Click a case surface to select it (hide Lids to reach the inside), then right-click it to " +
     "add a device or a subassembly. Drag them to move them; arrow keys nudge, R rotates. Join cases with Add hinge. Build " +
     "(F5) makes the STL files. Devices are built into thingmaker; subassemblies are made from STL files with File > New " +
     "subassembly.");
@@ -273,6 +273,22 @@ function caseProps(form, ctx, c) {
       tip: "Buttons screwed into the back of the frame (with 2.9mm self-tapping screws) that turn over the back to hold it " +
         "in. Untick them to hold it in some other way.",
     }));
+  }
+  if (!frame && meta.standFields) {
+    // A stand (lib/stand.js): feet on one wall, for it to stand up on, leaning back.
+    const titles = { stand: "Stands on", stand_tilt: "Leans back", stand_reach: "Feet reach back", stand_height: "Feet up the back",
+      stand_width: "Feet width", stand_inset: "Feet in from ends" };
+    const choices = { none: "nothing (no stand)", front: "its front wall", back: "its back wall", left: "its left wall",
+      right: "its right wall" };
+    for (const [name, , label, options] of meta.standFields) {
+      if (options) {
+        form.row(titles[name], form.combo(options.map((o) => [o, choices[o] || o]), c[name] || "none", (v) => set(name, v)), label);
+        if (!c.stand || c.stand === "none") break;
+        continue;
+      }
+      const [lo, hi, unit] = name === "stand_tilt" ? [0, 45, "deg"] : [name === "stand_inset" ? 0 : 1, 500, "mm"];
+      form.row(`  ${titles[name]}`, form.spin(c[name], (v) => set(name, v), { lo, hi, step: name === "stand_tilt" ? 1 : 0.5, unit }), label);
+    }
   }
   if (!frame) form.add(form.check("Bolted-together panels", !!c.panels, (v) => set("panels", v), {
     tip: "Make the base from a floor and four walls, printed flat and bolted together with M3 bolts, butt jointed " +
@@ -504,7 +520,7 @@ function placementProps(form, ctx, id) {
     form.heading(spec.kind === "subassembly" || type.kind === "subassembly" ? "Cutouts" : "Connector cuts");
     form.note(`Each opening this ${type.kind} needs. Untick any you don't want cut.`);
     for (const cut of pv.cuts) {
-      form.add(form.check(`${cut.name} - ${cut.description}`, spec.connector_cuts[cut.name] ?? true,
+      form.add(form.check(`${cut.name} - ${cut.description}`, cut.enabled,
         (on) => ctx.change({ op: "set_cut", id, name: cut.name, on })));
     }
     form.note("Connector cuts are cut from these parts once the design is assembled:");
@@ -608,6 +624,8 @@ function layerFields(form, ctx, kind, settings, set, owner, preview) {
     const [fieldName, dflt, label, choices] = field;
     // (Shown with the picture's colours, below.)
     if (fieldName === "palette" || fieldName === "mapping") continue;
+    // (A poster's colours are its own, however many: Colours doesn't count.)
+    if (kind === "image" && fieldName === "colours" && settings.poster) continue;
     const value = settings[fieldName];
     const setValue = (v) => set(fieldName, v);
     let widget;
@@ -630,6 +648,12 @@ function layerFields(form, ctx, kind, settings, set, owner, preview) {
           if (kind === "image" && !settings.file && !settings.palette && palette.length) await set("palette", palette.join(" "));
           setValue(chosen);
         })];
+      } else if (fieldName === "poster") {
+        // (A poster colours a picture in patches - it's best filled, and an outline has no colours.)
+        widget = posterWidget(form, ctx, settings, value, async (v) => {
+          if (v && settings.style === "outline") await set("style", "fill");
+          return setValue(v);
+        });
       } else if (fieldName === "colour") {
         // (The palette's colours, to pick from.)
         const pick = paletteColours(ctx).map((c, i) => {
@@ -654,6 +678,24 @@ function layerFields(form, ctx, kind, settings, set, owner, preview) {
     form.row(`  ${paramLabel(fieldName)}`, widget, label);
   }
   if (kind === "image" && settings.style !== "outline" && settings.file) pictureColours(form, ctx, owner, settings, set, preview);
+}
+
+const NO_POSTER = "(none)";
+
+/** A picture's poster (lib/poster.js): chosen from the posters folder's, and
+(in the web version) made or changed in the poster maker, on this picture -
+used here when it's saved. */
+function posterWidget(form, ctx, settings, value, setValue) {
+  const names = (ctx.posters || []).map((p) => p.name);
+  if (value && !names.includes(value)) names.push(value);
+  const combo = form.combo([[NO_POSTER, NO_POSTER], ...names.map((n) => [n, n])], value || NO_POSTER,
+    (v) => setValue(v === NO_POSTER ? "" : v));
+  if (!ctx.posterise) return combo;
+  const make = button(value ? "Edit..." : "New...", () => ctx.posterise(settings.file, value || null, (name) => setValue(name)),
+    { cls: "small", disabled: !settings.file });
+  make.title = value ? `Change the poster ${value} in the poster maker, on this picture (every picture it colours changes)`
+    : "Make a poster for this picture in the poster maker: a few flat colours picked out by clicking on it";
+  return [combo, make];
 }
 
 /** A pattern's tile colours (`value`, hex colours separated by spaces): the
@@ -696,6 +738,11 @@ function tileColours(form, ctx, value, setValue, tip) {
 // The last few colour previews, by what they were made from, so the panel
 // shows them straight away when it's redrawn.
 const previews = new Map();
+
+/** Forget the colour previews (a picture's file has changed). */
+export function forgetPreviews() {
+  previews.clear();
+}
 
 /** A canvas showing a {width, height, rgba} picture (RGBA, in base64). */
 function canvasOf(picture, cls) {

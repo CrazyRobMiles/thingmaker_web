@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { strFromU8, unzipSync } from "fflate";
 import * as bambu from "../lib/bambu.js";
-import { build, buildParts, projectName } from "../lib/builder.js";
+import { build, buildParts, outputStem, projectName } from "../lib/builder.js";
 import { CaseSpec, Design, Placement } from "../lib/design.js";
 import * as kernel from "../lib/kernel.js";
 
@@ -126,7 +126,7 @@ test("case parts are in filament 1 and inlays in one per colour, or the one thei
 });
 
 test("a picture in several colours takes the filaments its setting lists, in turn", () => {
-  const design = decorated({ image: { style: "posterise", columns: 16, colours: 3, leave_out: "none", filament: "5 6 7" } });
+  const design = decorated({ image: { style: "blocks", columns: 16, colours: 3, leave_out: "none", filament: "5 6 7" } });
   kernel.scope(() => {
     const [shapes] = buildParts(design, { log: quiet });
     const f = bambu.filaments(design, Object.keys(shapes));
@@ -137,15 +137,24 @@ test("a picture in several colours takes the filaments its setting lists, in tur
 });
 
 test("Build writes the project beside the print STLs, and the manifest says what's on each plate", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "thingmaker-bambu-"));
+  const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "thingmaker-bambu-")), "my_deck");
   const design = decorated();
   const manifest = build(design, dir, quiet);
-  assert.equal(projectName(design), "Deck.3mf");
-  assert.equal(manifest.project.file, "print/Deck.3mf");
-  assert.ok(fs.existsSync(path.join(dir, "print", "Deck.3mf")));
+  // (Named after the design's file, as the output folder is, not the design's name.)
+  assert.equal(projectName(dir), "my_deck.3mf");
+  assert.equal(manifest.project.file, "print/my_deck.3mf");
+  assert.ok(fs.existsSync(path.join(dir, "print", "my_deck.3mf")));
   assert.equal(manifest.project.plates.length, 2);
   assert.equal(manifest.project.filaments["main.base"], 1);
-  assert.equal(projectName({ name: 'a/b: "c"' }), "a_b_ _c_.3mf");
+  assert.equal(projectName(path.join("out", 'b: "c"')), "b_ _c_.3mf");
+});
+
+test("a design's output folder is named after its file - or, not saved yet, after the design", () => {
+  assert.equal(outputStem(path.join("designs", "biscuits.json"), "Something else"), "biscuits");
+  assert.equal(outputStem(null, "custardcreampictures"), "custardcreampictures");
+  assert.equal(outputStem(null, "Custard Creams"), "custard_creams");
+  assert.equal(outputStem(null, "  "), "untitled");
+  assert.equal(outputStem(null, null), "untitled");
 });
 
 test("a part of hundreds of thousands of triangles (a big picture's) goes in the project", () => {
@@ -194,7 +203,7 @@ test("a design for the H3C gets its bed, its eight filaments and its settings", 
 });
 
 test("a project's filaments can be read back, and a picture given them prints each colour in its slot", () => {
-  const design = decorated({ image: { style: "posterise", columns: 16, colours: 3, leave_out: "none" } });
+  const design = decorated({ image: { style: "blocks", columns: 16, colours: 3, leave_out: "none" } });
   design.printer = "H3C";
   kernel.scope(() => {
     const [shapes] = buildParts(design, { log: quiet });

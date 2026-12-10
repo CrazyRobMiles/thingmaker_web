@@ -1,7 +1,7 @@
 // The number helpers: rounding, number formats and JSON.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { dumps, floatRepr, fmtF, fmtG, mod, compareValues, toFloat, roundHalfEven, sorted } from "../lib/numbers.js";
+import { dumps, fileStem, floatRepr, fmtF, fmtG, mod, compareValues, toFloat, roundHalfEven, sorted } from "../lib/numbers.js";
 
 test("round() rounds halves to even, on the float's exact value", () => {
   assert.equal(roundHalfEven(0.5), 0);
@@ -52,4 +52,14 @@ test("converting to floats, %, and sorting", () => {
   assert.equal(mod(-90, 360), 270);
   assert.ok(compareValues(["a", 2], ["a", 10]) < 0);
   assert.deepEqual(sorted(["b", "a", "C"]), ["C", "a", "b"]);
+});
+
+test("a design's name as a file name has nothing a file name can't", () => {
+  assert.equal(fileStem("Crunchie Box"), "crunchie_box");
+  assert.equal(fileStem("Box: v2"), "box__v2");
+  assert.equal(fileStem("Lid/Base\\Top"), "lid_base_top");
+  assert.equal(fileStem('a<b>"c"|d?*'), "a_b__c__d__");
+  assert.equal(fileStem("  ..hidden.. "), "hidden");
+  assert.equal(fileStem(""), "design");
+  assert.equal(fileStem("///"), "___");
 });

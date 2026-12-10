@@ -62,12 +62,12 @@ const CHECKS = (() => {
 })();
 
 test("a picture whose squares touch at their corners makes clean STL files, its case's and its inlays'", () => {
-  for (const style of ["posterise", "mosaic", "fill", "vector"]) {
+  for (const style of ["blocks", "mosaic", "fill", "vector"]) {
     const design = new Design({ cases: [new CaseSpec("main", { style: "MusicBox", height: 20.0, min_width: 80, min_depth: 60,
       decorations: { top: { image: { file: CHECKS, style, columns: 40, colours: 4, detail: 0.3 } },
         around: { text: { text: "ROUND", size: 10.0, across: 40.0 }, image: { file: CHECKS, style: "fill", zoom: 0.6, across: -30.0 } } } })] });
     design.placements.push(new Placement("s", "Stamp", "main", { surface: "top", mount: "outside",
-      params: { stamp_height: 15.0, picture_file: CHECKS, picture_style: "posterise", picture_columns: 20 } }));
+      params: { stamp_height: 15.0, picture_file: CHECKS, picture_style: "blocks", picture_columns: 20 } }));
     design.relayout();
     assertClean(design, style);
   }
@@ -92,7 +92,7 @@ test("a big picture in several colours leaves its plate clean where its colours'
   // plate between them to an edge here.)
   const file = path.join(path.dirname(path.dirname(new URL(import.meta.url).pathname.replace(/^\/(\w:)/, "$1"))), "images", "Pen F.png");
   const design = new Design({ cases: [new CaseSpec("f", { style: "Frame", frame_type: "simple", height: 5.0, wall_thickness: 3.0,
-    lid_thickness: 3.0, min_width: 300, min_depth: 200, decorations: { top: { image: { file, style: "posterise", colours: 6, columns: 51 } } } })] });
+    lid_thickness: 3.0, min_width: 300, min_depth: 200, decorations: { top: { image: { file, style: "blocks", colours: 6, columns: 51 } } } })] });
   design.relayout();
-  assertClean(design, "a posterised picture");
+  assertClean(design, "a blocks picture");
 });

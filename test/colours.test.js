@@ -171,7 +171,7 @@ test("a picture on the lid reads the right way up from the front, as on the wall
   }
 });
 
-test("a posterised picture is square pixels in colours found by median cut, dithered or not", () => {
+test("a blocks picture is square pixels in colours found by median cut, dithered or not", () => {
   // A grey ramp from black to white, left to right.
   const [w, h] = [64, 16];
   const data = new Uint8Array(w * h * 3);
@@ -179,7 +179,7 @@ test("a posterised picture is square pixels in colours found by median cut, dith
   const ramp = path.join(path.dirname(PICTURE), "ramp.png");
   fs.writeFileSync(ramp, encode({ width: w, height: h, data, channels: 3, depth: 8 }));
   const cells = (dither) => {
-    const p = engraving.colourPreview(ramp, { ...decoration.defaults("image"), style: "posterise", columns: 32, colours: 2,
+    const p = engraving.colourPreview(ramp, { ...decoration.defaults("image"), style: "blocks", columns: 32, colours: 2,
       dither: dither ? "yes" : "no" });
     const rgba = Buffer.from(p.result.rgba, "base64");
     const row = (y) => [...Array(32).keys()].map((x) => rgba[4 * (y * 32 + x)]);
@@ -197,7 +197,7 @@ test("a posterised picture is square pixels in colours found by median cut, dith
   const light = (r, from, to) => r.slice(from, to).filter((v) => v > 128).length;
   assert.ok(light(a, 0, 8) + light(b, 0, 8) < light(a, 24, 32) + light(b, 24, 32), "lighter to the right");
   // Built: a part for each colour, the pixels in runs.
-  const [layers, size] = engraving.mosaicLayers(ramp, 64.0, 32, 2, "posterise", 0.2, "none", true);
+  const [layers, size] = engraving.mosaicLayers(ramp, 64.0, 32, 2, "blocks", 0.2, "none", true);
   assert.deepEqual(layers.map(([n]) => n), [1, 2]);
   near(size[1], 16.0, 1e-9, "its height: 8 pixels of 2mm");
 });
@@ -223,4 +223,29 @@ test("with match: pixels, each pixel goes straight to the palette colour nearest
   // And built: the red and blue filaments' parts (3 and 4, as in the palette), the green's none.
   const [layers] = engraving.fillLayers(PICTURE, 60.0, 2, 0.5, "none", 0.0, { palette, match: "pixels" });
   assert.deepEqual(layers.map(([n]) => n).sort(), [1, 2, 3, 4]);
+});
+
+test("a picture style once called posterise is blocks", () => {
+  assert.equal(decoration.normaliseLayer("image", { file: "a.png", style: "posterise" }, "test").style, "blocks");
+  assert.ok(!decoration.IMAGE_STYLES.includes("posterise"));
+});
+
+test("the editor is told where each face's picture goes, and can have the picture itself", async () => {
+  const { view } = await import("../lib/view.js");
+  const kase = new CaseSpec("case", { style: "Square", height: 20.0, min_width: 60, min_depth: 40, decorations: {
+    top: { image: { file: PICTURE, style: "fill", zoom: 0.5, across: 3.0 } },
+    front: { image: { file: PICTURE, style: "pattern" } } } });
+  const shown = view(new Design({ cases: [kase] })).cases[0].pictures;
+  assert.equal(shown.length, 1, "a pattern's tiles aren't shown as the picture");
+  const [p] = shown;
+  assert.equal(p.surface, "top");
+  assert.equal(p.file, PICTURE);
+  assert.equal(p.turned, 180.0);
+  assert.equal(p.zoom, 0.5);
+  assert.equal(p.across, 3.0);
+  assert.equal(p.matrix.length, 16);
+  assert.deepEqual(p.fit, decoration.faceFit(kase, surface(kase, "top", "outside"))[0]);
+  const image = engraving.pictureImage(PICTURE, 150);
+  assert.deepEqual([image.width, image.height], [150, 100]);
+  assert.equal(Buffer.from(image.rgba, "base64").length, 150 * 100 * 4);
 });

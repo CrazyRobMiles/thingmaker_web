@@ -36,6 +36,10 @@ async function prepare(route, body, query) {
       await files.loadDir("/");
       await files.loadDir(q("dir") || (q("filter") === "image" ? where.images : q("filter") === "stl" || q("filter") === "3mf" ? where.output : where.designs));
       break;
+    case "GET /api/namecheck":
+      await files.loadDir(where.designs);
+      await files.loadDir(where.output);
+      break;
     case "GET /api/buildstate": {
       if (!q("path")) break;
       const out = routes.outputDirFor(q("path"));
@@ -61,6 +65,12 @@ async function prepare(route, body, query) {
     case "POST /api/palettes/delete":
     case "POST /api/new":
       await files.loadDir(where.palettes, { contents: true });
+      break;
+    case "GET /api/posters":
+      await files.loadDir(where.posters, { contents: true });
+      break;
+    case "POST /api/picture/image":
+      await files.loadPicture(String(body.path || ""));
       break;
     case "POST /api/palettes/import":
       await files.loadDir(where.palettes, { contents: true });

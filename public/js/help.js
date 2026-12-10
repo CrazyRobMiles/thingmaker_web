@@ -18,7 +18,7 @@ const SECTIONS = (web) => [
         (web ? " and Import subassembly. Import design brings in a design from elsewhere on this computer, " +
           "with its pictures; Fonts adds fonts for engraving; Change folder picks the folder thingmaker works in." : " subassembly."),
       "Undo and Redo (Ctrl+Z, Ctrl+Y).",
-      "Add case, Add hinge (joins two cases), Add device, Add subassembly (a part made from STL files), Delete.",
+      "Add thing (a case: a box with a lid), Add hinge (joins two cases), Add device, Add subassembly (a part made from STL files), Delete.",
       "Build (F5) writes the STL files - while it runs it becomes Stop build.",
       "Design shows the design; Print parts shows the printable parts side by side.",
       "Lids shows or hides the lids (hide them to reach inside a case); Built model shows the real parts, rebuilt " +
@@ -58,6 +58,8 @@ const SECTIONS = (web) => [
       "The settings of whatever's selected. A case can fit its height to what's in it, and can leave out the nuts " +
         "on its lid's screws (the screws go straight into the walls, and the nuts' blocks don't take up room inside). " +
         "Snap fit holds the lid on with ridges that snap into grooves round the base, instead of screws. " +
+        "Stands on gives it two feet (printed separately, screwed to the outside of the floor) under one wall, to stand " +
+        "up on that wall leaning back - its lid facing forwards and tipped up - by Leans back. " +
         "Bolted-together panels makes its base from a floor and four walls, each printed flat, so devices can be fitted " +
         "to them before the case is put together with M3 bolts.",
       "Problems: things that collide, or don't fit. Click one to select what it's about."),
@@ -65,8 +67,8 @@ const SECTIONS = (web) => [
   ["Building and printing", [
     list(
       "The real parts are rebuilt a moment after every change, and shown in place of the layout (with see-through lids).",
-      "Build writes the STL files to output/<design name>/ - print/ holds each part the way up to print it, " +
-        "assembled/ each part where it sits in the design, and print/<design name>.3mf is a Bambu Studio project of them, " +
+      "Build writes the STL files to output/<design file name>/ (named after the design until it's saved) - print/ holds each part the way up to print it, " +
+        "assembled/ each part where it sits in the design, and print/<design file name>.3mf is a Bambu Studio project of them, " +
         "each part on a plate of its own with its inlays in place, in their filaments. The status bar says whether the STL files match the design.",
       "Print parts shows the printable parts side by side: this design's, or any STL file or folder chosen with " +
         "File > Open STL files."),

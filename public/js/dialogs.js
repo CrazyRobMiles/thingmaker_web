@@ -1,5 +1,5 @@
 // Dialogs: a small modal framework, a file browser for the server's disk,
-// and the editor's Add case / Add hinge / Add device and subassembly
+// and the editor's Add thing / Add hinge / Add device and subassembly
 // dialogs.
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
@@ -93,7 +93,7 @@ export function aboutDialog() {
 
 /** Yes / no: resolves true for yes. */
 export async function confirm(title, text, yes = "Yes", no = "No") {
-  return (await modal(title, () => ({ body: el("div", {}, text), buttons: [[no, false], [yes, true, "primary"]] }))) === true;
+  return (await modal(title, () => ({ body: el("div", { class: "note" }, text), buttons: [[no, false], [yes, true, "primary"]] }))) === true;
 }
 
 /** Save / Discard / Cancel: resolves "save", "discard" or null. */
@@ -239,6 +239,13 @@ export function addCaseDialog(meta, caseId) {
     fields[name] = input;
     rows.push(el("label", { title: label }, name === "edge" ? "Edge (Rounded, Bevelled)" : label.split(" (mm)")[0]), input);
   }
+  // A frame starts shallower than a box (unless the height's been changed).
+  const boxHeight = fields.height ? Number(fields.height.value) : 0;
+  style.addEventListener("change", () => {
+    if (!fields.height || !meta.frameHeight) return;
+    const [from, to] = style.value === meta.frameStyle ? [boxHeight, meta.frameHeight] : [meta.frameHeight, boxHeight];
+    if (Number(fields.height.value) === from) fields.height.value = to;
+  });
   // (Its own size: the minimum width and depth, or 100 x 80 if they're 0.)
   const ownSize = el("input", { type: "checkbox", title: "Give this case a width and depth of its own (the minimums), not the " +
     "other cases' - for an empty box" });
@@ -252,7 +259,7 @@ export function addCaseDialog(meta, caseId) {
     }
     return [idInput.value.trim(), out];
   };
-  return modal("Add case", () => ({
+  return modal("Add thing", () => ({
     body: el("div", { class: "form" }, el("label", {}, "Id"), idInput, el("label", {}, "Style"), style, rows,
       el("label", { title: ownSize.title }, "Size set by hand"), ownSize,
       el("div", { class: "note wide" }, "Width and depth follow the devices and subassemblies you place in the case, and every case in " +

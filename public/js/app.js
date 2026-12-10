@@ -8,11 +8,11 @@ import * as dialogs from "./dialogs.js";
 import { el } from "./dialogs.js";
 import { byCategory } from "./groups.js";
 import { helpDialog } from "./help.js";
-import { renderProps, SNAP } from "./props.js";
+import { forgetPreviews, renderProps, SNAP } from "./props.js";
 import * as recovery from "./recovery.js";
 import { VERSION } from "./version.js";
 import { View, matrix4, meshGeometry, parseStl, surfaceAt } from "./scene.js";
-import { fmtG, roundHalfEven } from "/lib/numbers.js";
+import { fileStem, fmtG, roundHalfEven } from "/lib/numbers.js";
 
 const LIVE_DELAY_MS = 250; // quiet time after a change before the model is rebuilt
 const WATCH_MS = 1000; // how often built STL files are checked for changes
@@ -21,6 +21,7 @@ const CLICK_SLOP = 4; // pixels the mouse may move and still count as a click
 const state = {
   meta: null,
   palettes: [], // the palettes in the palettes folder: [{name, colours: [{colour, type, name}], isDefault}]
+  posters: [], // the posters in the posters folder (lib/poster.js): [{name, picture}]
   design: null, // the design's dict
   view: null, // what the server says to draw for it
   path: null,
@@ -267,7 +268,7 @@ function shown(key) {
 inlays going with the part they're in. */
 function owner(partId) {
   const parent = partId.split(".deco.")[0];
-  const c = state.design.cases.find((x) => ["base", "lid", "floor", "front", "back", "left", "right"]
+  const c = state.design.cases.find((x) => ["base", "lid", "floor", "front", "back", "left", "right", "foot1", "foot2"]
     .some((p) => parent === `${x.id}.${p}`));
   if (c) return ["case", c.id];
   const p = allPlacements().find((x) => parent.startsWith(x.id + "."));
@@ -431,6 +432,8 @@ function propsContext() {
     design: state.design, view: state.view, meta: state.meta, selection: state.selection,
     change, select, addPlacementDialog, addPlacement, rotate: rotatePlacement, deleteSelected, rename, saveTemplate,
     browsePicture, loadFilaments,
+    // (The web version's poster maker, on a picture.)
+    posterise: api.changeFolder ? openPosterMaker : null, posters: state.posters,
     palettes: state.palettes, paletteFrom3mf, makeDefaultPalette, deletePalette,
     // (Of a surface's decoration, {case, surface}, or a stamp's, {placement}.)
     picturePreview: (which) => busy(api.post("/api/picture/preview", { design: state.design, ...which }), "Making the picture's preview..."),
@@ -507,6 +510,61 @@ async function loadFilaments() {
   }
 }
 
+// The poster maker's tab, and what a poster saved in it is for: {window,
+// use(path)} - a decoration's picture to change to it, or null.
+let posterMaker = null;
+
+/** Open the poster maker in a tab of its own (the web version's
+postermaker/): on the picture at `file` and the poster named `name`, if
+they're given; `use(name)` puts the poster in the design when it's saved. */
+function openPosterMaker(file, name = null, use = null) {
+  const url = new URL("postermaker/", location.href);
+  if (file) url.searchParams.set("image", file);
+  if (name) url.searchParams.set("poster", name);
+  const tab = window.open(url.href, "thingmaker-postermaker");
+  posterMaker = tab ? { window: tab, use } : null;
+  if (tab) tab.focus();
+}
+
+/** Read the posters folder's list of posters again. */
+async function loadPosters() {
+  try {
+    state.posters = (await api.get("/api/posters")).posters;
+  } catch (e) {
+    state.posters = [];
+  }
+}
+
+// A poster saved in a poster maker: in the list of posters, and everything
+// it colours shown afresh - and, from the one opened for a picture, used
+// there. (From any of thingmaker's poster makers: one opened before this
+// page was reloaded, say, is still this page's.)
+window.addEventListener("message", async (e) => {
+  if (e.origin !== location.origin || !e.data || e.data.type !== "thingmaker-poster-saved") return;
+  forgetPreviews();
+  state.liveSnapshot = null;
+  await loadPosters();
+  const name = String(e.data.name);
+  const mine = posterMaker && e.source === posterMaker.window;
+  if (mine && posterMaker.use) {
+    await posterMaker.use(name);
+    status(`Using the poster ${name}`, 8000);
+  } else status(`Saved the poster ${name} - choose it as a picture's Poster to use it`, 8000);
+  refresh();
+});
+
+// Back in this tab: the posters folder read again, in case one's been made
+// or changed elsewhere (in a poster maker opened on its own, say).
+document.addEventListener("visibilitychange", async () => {
+  if (document.hidden || !state.design) return;
+  const before = JSON.stringify(state.posters);
+  await loadPosters();
+  if (JSON.stringify(state.posters) !== before) {
+    forgetPreviews();
+    rebuildProps_();
+  }
+});
+
 /** Choose a picture for a decoration: the path to put in the design. */
 async function browsePicture(current) {
   const start = current ? await api.pictureFolder(current) : current;
@@ -564,7 +622,7 @@ function uniqueId(prefix) {
 }
 
 async function addCaseDialog() {
-  const result = await dialogs.addCaseDialog(state.meta, uniqueId("case"));
+  const result = await dialogs.addCaseDialog(state.meta, uniqueId("thing"));
   if (!result) return;
   const [id, values] = result;
   change({ op: "add_case", id, values });
@@ -599,7 +657,7 @@ function setStick(id, side, on) {
 }
 
 async function saveTemplate(id) {
-  const paths = await api.get("/api/paths", state.path ? { path: state.path } : {});
+  const paths = await api.get("/api/paths", state.path ? { path: state.path } : { name: state.design.name });
   const file = await dialogs.browse({ title: "Save template", mode: "save", filter: "stl", dir: paths.outputDir, name: `${id}.template.stl` });
   if (!file) return;
   try {
@@ -752,7 +810,7 @@ function contextMenu(x, y) {
     if (state.stlSource) items.push(menuItem("Show this design's parts", () => showStlSource(null)));
     items.push(menuItem("Fit view", fit));
   } else {
-    items.push(menuItem("Add case...", addCaseDialog));
+    items.push(menuItem("Add thing...", addCaseDialog));
     items.push(menuItem("Fit view", fit));
   }
   menuEl.replaceChildren(...items);
@@ -847,10 +905,30 @@ async function resetState(res, path) {
   view3d.resetCamera(state.printView);
 }
 
+/** Whether a new design can be called name: true if nothing has that name
+yet (no design file Save would suggest, no build folder), or if the user says
+to use it anyway. (Not asked for "Untitled", the scratch name.) */
+async function nameIsFree(name) {
+  const stem = fileStem(name);
+  if (!name.trim() || stem === "untitled") return true;
+  const { design, output } = await api.get("/api/namecheck", { name });
+  if (!design && !output) return true;
+  const what = design && output ? `a design (${design}) and its build folder (${output})`
+    : design ? `a design (${design})` : `a build folder (${output})`;
+  return dialogs.confirm("Name already used",
+    `There's already ${what} called ${stem}. Until it's saved under another name, building a new design called ` +
+    `${name.trim()} would replace that folder's files${design ? ", and saving it as Save suggests would replace that design" : ""}.` +
+    "\n\nUse this name anyway?", "Use it anyway", "Choose another");
+}
+
 async function newDesign() {
   if (!(await confirmDiscard())) return;
-  const name = await dialogs.prompt("New design", "Name", "Untitled");
-  if (name === null) return;
+  let name = "Untitled";
+  for (;;) {
+    name = await dialogs.prompt("New design", "Name", name);
+    if (name === null) return;
+    if (await nameIsFree(name)) break;
+  }
   await resetState(await busy(api.post("/api/new", { name, withCase: true }), "Making the design..."), null);
 }
 
@@ -882,6 +960,7 @@ async function openDialog() {
 async function openPath(file) {
   try {
     const res = await busy(api.post("/api/open", { path: file }), `Opening ${file.replace(/^.*[\\/]/, "")}...`);
+    view3d.forgetPictures(); // (they may have changed since)
     await resetState(res, res.path);
   } catch (e) {
     await dialogs.message("Can't open design", `${file}\n\n${e.message}`);
@@ -970,15 +1049,23 @@ async function earlierVersions() {
 
 async function saveAs() {
   await commitPending();
-  const suggested = `${(state.design.name || "design").toLowerCase().replaceAll(" ", "_")}.json`;
+  const suggested = `${fileStem(state.design.name)}.json`;
   const file = await dialogs.browse({ title: "Save design", mode: "save", filter: "json", dir: await designsDir(), name: suggested });
   if (!file) return false;
+  // (Saved for the first time under a name of its own: the design's named after it.)
+  const stem = file.replace(/^.*[\\/]/, "").replace(/\.json$/i, "").trim();
+  const renamed = !state.path && stem && `${stem}.json` !== suggested;
+  if (renamed) state.design = { ...state.design, name: stem };
   state.path = file;
   const ok = await save();
   if (ok) {
     state.manifestMtime = null;
     state.builtSnapshot = null;
     await pollFiles();
+    if (renamed) {
+      refresh();
+      status(`Saved ${state.path} - the design is named ${stem} after it`, 8000);
+    }
   }
   return ok;
 }
@@ -1260,8 +1347,10 @@ if (api.changeFolder) {
     view3d.forgetStls();
     refresh();
   };
+  // The poster maker (public/postermaker.html), in a tab of its own.
+  ACTIONS.postermaker = () => openPosterMaker(null);
   for (const b of document.querySelectorAll('[data-action="change-folder"], [data-action="fonts"], [data-action="import-design"], ' +
-    '[data-action="import-subassembly"], [data-action-group="folder"]')) b.hidden = false;
+    '[data-action="import-subassembly"], [data-action="postermaker"], [data-action-group="folder"]')) b.hidden = false;
 }
 
 for (const b of document.querySelectorAll("[data-action]")) {
@@ -1328,6 +1417,7 @@ async function start() {
   const unsaved = await recovery.unsaved();
   state.meta = await api.get("/api/meta");
   await loadPalettes();
+  await loadPosters();
   const startup = await api.get("/api/startup");
   await resetState(await api.post("/api/new", { name: "Untitled", withCase: true }), null);
   if (!(await offerUnsaved(unsaved, startup))) {

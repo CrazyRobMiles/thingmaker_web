@@ -35,7 +35,7 @@ async function live({ id, design }) {
 
 async function build({ design, path }) {
   const log = (text) => postMessage({ type: "line", text });
-  const outDir = path ? lib.builder.defaultOutputDir(path) : files.join("/output", "untitled");
+  const outDir = path ? lib.builder.defaultOutputDir(path) : files.join("/output", lib.builder.outputStem(null, design.name));
   log(`Building into ${outDir}`);
   try {
     await loadPictures(design);

@@ -173,7 +173,7 @@ const builds = new Map();
 let buildSeq = 0;
 
 function startBuild(design, designPath) {
-  const outDir = outputDirFor(designPath);
+  const outDir = outputDirFor(designPath, design.name);
   fs.mkdirSync(outDir, { recursive: true });
   const snapshotPath = path.join(outDir, "design.json");
   design.save(snapshotPath);

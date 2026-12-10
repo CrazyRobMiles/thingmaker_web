@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { buildParts, check } from "../lib/builder.js";
 import * as cases from "../lib/cases.js";
 import * as geom from "../lib/geom.js";
-import { CaseSpec, Design, Placement, frameHeight, lidMatrix } from "../lib/design.js";
+import { CaseSpec, Design, FRAME_HEIGHT, Placement, frameHeight, lidMatrix } from "../lib/design.js";
 import { applyEdit } from "../lib/edits.js";
 import * as kernel from "../lib/kernel.js";
 
@@ -224,4 +224,42 @@ test("the editor can ask a frame's picture's size, to match the frame's shape to
   assert.ok(size.width > 0 && size.height > 0, JSON.stringify(size));
   body.surface = "bottom";
   assert.match(routes["POST /api/picture/size"]({ body }).problem, /no picture/);
+});
+
+test("a frame is 15mm deep unless it's given a height, and a box made a frame at the box's default gets that", () => {
+  assert.equal(FRAME_HEIGHT, 15.0);
+  assert.equal(new CaseSpec("f", { style: "Frame" }).height, 15.0);
+  assert.equal(new CaseSpec("f", { style: "Frame", height: 30.0 }).height, 30.0);
+  assert.equal(new CaseSpec("b", { style: "Square" }).height, 30.0);
+  const design = new Design({ cases: [new CaseSpec("a"), new CaseSpec("b", { height: 22.0 })] });
+  design.relayout();
+  const made = applyEdit(design.to_dict(), { op: "set", kind: "case", id: "a", field: "style", value: "Frame" }).design;
+  assert.equal(made.case("a").height, 15.0);
+  const kept = applyEdit(made.to_dict(), { op: "set", kind: "case", id: "b", field: "style", value: "Frame" }).design;
+  assert.equal(kept.case("b").height, 22.0, "a height set by hand is kept");
+});
+
+test("a simple frame's hook hole works however shallow the frame is", () => {
+  for (const [height, frame_profile] of [[15.0, "bevelled"], [5.0, "bevelled"], [1.0, "bevelled"], [0.5, "rounded"], [0.5, "flat"]]) {
+    const design = new Design({ cases: [new CaseSpec("f", { style: "Frame", frame_type: "simple", frame_profile, height,
+      min_width: 150, min_depth: 100 })] });
+    design.relayout();
+    const kase = design.case("f");
+    assert.deepEqual(design.problems(), [], `${height}mm`);
+    kernel.scope(() => {
+      const [shapes] = buildParts(design, { log: quiet });
+      const [parts, problems] = check(design, shapes);
+      assert.deepEqual(problems, []);
+      assert.equal(parts["f.frame"].solids, 1);
+      const frame = shapes["f.frame"].transformed(lidMatrix(kase));
+      const solid = (x, y, z) => frame.common(kernel.makeBox(0.3, 0.3, 0.1, [x - 0.15, y - 0.15, z])).Volume > 0.005;
+      const [, , , y1] = cases.makeBox(kase).rebate();
+      const [x, middle] = [kase.width / 2.0, y1 + kase.frame_width / 2.0];
+      const what = `${height}mm, ${frame_profile}`;
+      assert.ok(!solid(x, middle - 1.5, 0.5) && !solid(x, middle - 1.5, 3.0), `${what}: the hole the head goes in through`);
+      assert.ok(solid(x + 2.5, middle + 1.5, 0.5) && !solid(x + 2.5, middle + 1.5, 3.0), `${what}: the slot's edges, and the channel behind`);
+      // Something solid behind the channel, all the way along it.
+      for (const y of [middle - 1.5, middle + 1.5]) assert.ok(solid(x, y, 4.6) && solid(x, y, 5.1), `${what}: closed behind the channel`);
+    });
+  }
 });

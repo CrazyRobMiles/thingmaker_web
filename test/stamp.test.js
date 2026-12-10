@@ -84,7 +84,7 @@ test("a stamp's text reads the right way up on the lid, from the front", () => {
 test("a stamp's problems, its picture in several colours, and its picture found with the design's", () => {
   let design = lidDesign({}, { picture_file: "images/nothing-here.png" });
   assert.deepEqual(design.problems().map((p) => p[0]), ["s: picture: no file images/nothing-here.png"]);
-  design = lidDesign({}, { picture_file: PICTURE, picture_style: "posterise", picture_columns: 24, picture_colours: 3,
+  design = lidDesign({}, { picture_file: PICTURE, picture_style: "blocks", picture_columns: 24, picture_colours: 3,
     picture_palette: "#000000 #ffffff" });
   kernel.scope(() => {
     const [shapes] = buildParts(design, { log: quiet });

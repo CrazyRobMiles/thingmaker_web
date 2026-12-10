@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Poster maker - thingmaker</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="poster.css">
+</head>
+<body class="postermaker">
+<header id="toolbar">
+  <b class="title">Poster maker</b>
+  <button type="button" id="open" title="Work on another picture from the images folder (the poster stays as it is - try it on several)">Open picture...</button>
+  <button type="button" id="open-poster" title="Change a poster from the posters folder, or start a new one">Open poster...</button>
+  <button type="button" id="save" class="primary" disabled title="Save the poster in the posters folder (Ctrl+S): every picture coloured by it changes">Save poster</button>
+  <button type="button" id="save-as" disabled title="Save the poster under another name, leaving the one it was">Save as...</button>
+  <span class="sep"></span>
+  <button type="button" id="undo" disabled title="Undo the last change to the poster (Ctrl+Z)">Undo</button>
+  <button type="button" id="redo" disabled title="Redo what was undone (Ctrl+Y)">Redo</button>
+  <span class="sep"></span>
+  <label>View <select id="view">
+    <option value="both">Picture and poster</option>
+    <option value="picture">Picture</option>
+    <option value="poster">Poster</option>
+  </select></label>
+  <label title="Grey out all but the selected colour in the poster"><input type="checkbox" id="highlight"> Show the selected colour</label>
+  <span id="file-name"></span>
+  <span class="spacer"></span>
+  <button type="button" id="back" title="Back to the thingmaker editor (saving the poster first, if you like)">Back to thingmaker</button>
+</header>
+<main id="poster-main">
+  <div id="views">
+    <div class="empty" id="empty">Open a picture to make a poster of it: a few flat colours, ready to print.</div>
+    <canvas id="picture-canvas" hidden></canvas>
+    <canvas id="poster-canvas" hidden></canvas>
+  </div>
+  <aside id="side"></aside>
+</main>
+<footer id="statusbar"><span id="status">Ready</span></footer>
+<div id="modal-root"></div>
+<script type="module" src="js/poster.js"></script>
+</body>
+</html>

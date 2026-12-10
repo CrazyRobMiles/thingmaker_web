@@ -5,7 +5,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { CSS2DRenderer, CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
 import { STLLoader } from "three/addons/loaders/STLLoader.js";
 import * as geom from "/lib/geom.js";
-import { stlFile } from "./api.js";
+import { post, stlFile } from "./api.js";
 
 const rgb = (r, g, b) => new THREE.Color().setRGB(r, g, b, THREE.SRGBColorSpace);
 export const COLORS = {
@@ -85,6 +85,8 @@ export class View {
     this.placementOf = new Map(); // object -> placement id
     this.placementGroups = new Map(); // placement id -> {group, world, surfaceWorld, x, y}
     this.stlCache = new Map();
+    this.pictureCache = new Map(); // a picture's path -> its texture (or null)
+    this.renderer.localClippingEnabled = true; // (pictures clipped to their faces)
     this.stlLoader = new STLLoader();
 
     this._axes(axesContainer);
@@ -214,6 +216,55 @@ export class View {
     this.stlCache.clear();
   }
 
+  /** A picture a design names, as a texture (kept), or null if it can't be read. */
+  async pictureTexture(path) {
+    if (!this.pictureCache.has(path)) {
+      this.pictureCache.set(path, post("/api/picture/image", { path }).then(({ image }) => {
+        if (!image) return null;
+        const canvas = document.createElement("canvas");
+        canvas.width = image.width;
+        canvas.height = image.height;
+        const bytes = Uint8ClampedArray.from(atob(image.rgba), (c) => c.charCodeAt(0));
+        canvas.getContext("2d").putImageData(new ImageData(bytes, image.width, image.height), 0, 0);
+        const texture = new THREE.CanvasTexture(canvas);
+        texture.colorSpace = THREE.SRGBColorSpace;
+        texture.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
+        return { texture, width: image.width, height: image.height };
+      }).catch(() => null));
+    }
+    return this.pictureCache.get(path);
+  }
+
+  /** Forget the pictures (one's file has changed). */
+  forgetPictures() {
+    for (const p of this.pictureCache.values()) p.then((t) => t && t.texture.dispose());
+    this.pictureCache.clear();
+  }
+
+  /** A face's picture (`p`, from the view: its file, the face's frame and
+  where it's fitted) drawn on the face, as the build places it. */
+  _picture(p, picture) {
+    const [u0, v0, u1, v1] = p.fit;
+    const [c0, d0, c1, d1] = p.clip;
+    const width = Math.min(u1 - u0, ((v1 - v0) * picture.width) / picture.height) * p.zoom;
+    const height = (width * picture.height) / picture.width;
+    const sign = p.turned ? -1 : 1;
+    const centre = [(u0 + u1) / 2 + sign * p.across, (v0 + v1) / 2 + sign * p.up];
+    const face = matrix4(p.matrix);
+    const placed = new THREE.Matrix4().makeTranslation(centre[0], centre[1], 0.05)
+      .multiply(new THREE.Matrix4().makeRotationZ(((p.angle + p.turned) * Math.PI) / 180));
+    // (Clipped to the face, as the build clips it.)
+    const clipping = [[1, 0, -c0], [-1, 0, c1], [0, 1, -d0], [0, -1, d1]]
+      .map(([a, b, d]) => new THREE.Plane(new THREE.Vector3(a, b, 0), d).applyMatrix4(face));
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, height), new THREE.MeshBasicMaterial({
+      map: picture.texture, transparent: true, side: THREE.DoubleSide, clippingPlanes: clipping,
+      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    }));
+    mesh.matrixAutoUpdate = false;
+    mesh.matrix.copy(face).multiply(placed);
+    this.root.add(mesh);
+  }
+
   /** Draw a design. `built` is {parts: Map(id -> {geometry, world: Matrix4,
   colour}), ready} - the live build, shown in place of the layout panels
   once it's there. `owner(partId)` says which case or placement a built part
@@ -233,17 +284,30 @@ export class View {
     }
     const geometries = new Map();
     await Promise.all([...meshPaths].map(async (path) => geometries.set(path, await this.stlGeometry(path))));
+    // (And, without the built model, the faces' pictures.)
+    const showBuilt = options.built && built && built.parts.size > 0;
+    const pictures = new Map();
+    if (!showBuilt) {
+      const paths = new Set(view.cases.flatMap((c) => (c.pictures || []).map((p) => p.file)));
+      await Promise.all([...paths].map(async (path) => pictures.set(path, await this.pictureTexture(path))));
+    }
     if (token !== this._token) return;
 
     this.clear();
     const root = this.root;
-    const showBuilt = options.built && built && built.parts.size > 0;
     const lidParts = new Set(view.cases.flatMap((c) => c.lidParts || []));
 
     for (const c of view.cases) {
       if (!shown(["case", c.id])) continue;
       const cm = matrix4(c.matrix);
-      if (!showBuilt) this._caseSlabs(c, cm, options.lids);
+      if (!showBuilt) {
+        this._caseSlabs(c, cm, options.lids);
+        for (const p of c.pictures || []) {
+          // (The top's picture is on the lid.)
+          if (p.surface === "top" && !options.lids) continue;
+          if (pictures.get(p.file)) this._picture(p, pictures.get(p.file));
+        }
+      }
       this._label(root, c.id, c.label, "case");
     }
 

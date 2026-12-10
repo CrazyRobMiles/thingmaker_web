@@ -79,5 +79,5 @@ test("a new design starts empty, or with one empty case", async () => {
   const routes = createApi(folders(fs.mkdtempSync(path.join(os.tmpdir(), "tm-new-"))));
   assert.deepEqual(routes["POST /api/new"]({ body: { name: "x" } }).design.cases, []);
   const [kase] = routes["POST /api/new"]({ body: { name: "x", withCase: true } }).design.cases;
-  assert.equal(kase.id, "case1");
+  assert.equal(kase.id, "thing1");
 });
