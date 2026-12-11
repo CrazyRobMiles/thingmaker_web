@@ -156,3 +156,101 @@ test("a design whose picture names a poster prints in the poster's colours", asy
     if (made) fs.rmSync(path.dirname(where), { recursive: true, force: true });
   }
 });
+
+test("how different colours look: CIEDE2000, as its authors' test pairs have it", () => {
+  for (const [a, b, d] of [[[50, 2.6772, -79.7751], [50, 0, -82.7485], 2.0425], [[50, 2.5, 0], [73, 25, -18], 27.1492],
+    [[60.2574, -34.0099, 36.2677], [60.4626, -34.1751, 39.4387], 1.2644], [[22.7233, 20.0904, -46.694], [23.0331, 14.973, -42.5619], 2.0373],
+    [[50, 0, 0], [50, -1, 2], 2.3669], [[2.0776, 0.0795, -1.135], [0.9033, -0.0636, -0.5514], 0.9082]]) {
+    assert.ok(Math.abs(poster.difference(a, b) - d) < 1e-4, `${a} ${b}: ${poster.difference(a, b)}`);
+  }
+});
+
+const LOADED = { name: "AMS", colours: [{ colour: "#DE4343" }, { colour: "#000000" }, { colour: "#68724d" }, { colour: "#fec600", name: "Yellow" },
+  { colour: "#ffffff" }, { colour: "#ec008c" }, { colour: "#00ae42" }] };
+
+test("with filaments, each colour is printed in the nearest one, or the one chosen for it", () => {
+  const r = poster.recipe({ soften: 0, smooth: 0, speck: 0, filaments: LOADED,
+    colours: [[20, 20], [20, 13], [2, 2]].map(([x, y]) => ({ samples: [sampleAt(flowers, x, y)] })) });
+  let p = poster.posterise(flowers, r);
+  assert.deepEqual(p.filaments.map((f) => f.slot), [4, 5, 3]);
+  assert.deepEqual(p.colours.map(poster.hex), ["#fec600", "#ffffff", "#68724d"]);
+  assert.ok(Math.abs(p.own[0][0] - YELLOW[0]) < 4, "what it would have been");
+  r.colours[2].filament = 7;
+  p = poster.posterise(flowers, r);
+  assert.equal(poster.hex(p.colours[2]), "#00ae42");
+  assert.ok(p.filaments[2].chosen);
+  // One that's left out isn't used, even if it was chosen.
+  r.filaments.colours[6].off = r.filaments.colours[3].off = true;
+  p = poster.posterise(flowers, r);
+  assert.ok(!p.filaments.some((f) => [4, 7].includes(f.slot)));
+  // It all comes back from its file; and one from before there were filaments has none.
+  assert.deepEqual(poster.parse(JSON.stringify(r)), r);
+  assert.equal(poster.parse(JSON.stringify({ format: poster.FORMAT, colours: [] })).filaments, null);
+  // A pale pink is nearer magenta than red, though it's as far from each in a straight line.
+  assert.equal(poster.filamentFor(LOADED, [246, 123, 167]).slot, 6);
+});
+
+test("other filaments: one chosen stays chosen only if its colour's still in its slot", () => {
+  const r = poster.recipe({ filaments: LOADED, colours: [{ filament: 1 }, { filament: 2 }] });
+  r.filaments.colours[2].off = true;
+  poster.setFilaments(r, { name: "AMS", colours: LOADED.colours.map((f, i) => (i === 1 ? { colour: "#123456" } : f)) });
+  assert.deepEqual(r.colours.map((c) => c.filament), [1, null]);
+  assert.ok(r.filaments.colours[2].off);
+  assert.ok(!LOADED.colours[2].off, "the palette's its own");
+  poster.setFilaments(r, null);
+  assert.equal(r.filaments, null);
+});
+
+test("a colour can be replaced by any other, and the replacement's what's matched to the filaments", () => {
+  const r = poster.recipe({ soften: 0, smooth: 0, speck: 0, filaments: LOADED,
+    colours: [[20, 20], [20, 13], [2, 2], [70, 2]].map(([x, y]) => ({ samples: [sampleAt(flowers, x, y)] })) });
+  const before = poster.posterise(flowers, r);
+  assert.ok(!r.colours.some(poster.isReplaced));
+  // By a filament, however unlike it.
+  poster.replaceColour(r, 0, { slot: 2 });
+  let p = poster.posterise(flowers, r);
+  assert.equal(p.filaments[0].slot, 2);
+  assert.deepEqual(p.colours[0], poster.fromHex(LOADED.colours[1].colour));
+  assert.deepEqual(p.picture, before.picture, "the picture's colour is still known");
+  assert.deepEqual([...p.labels], [...before.labels], "the same patches");
+  // By any colour: in the filament nearest that.
+  poster.replaceColour(r, 1, { colour: "#FEFEFE" });
+  p = poster.posterise(flowers, r);
+  assert.equal(p.filaments[1].slot, 5);
+  // It's kept when the filaments go, or come in another order, and when the poster's saved.
+  poster.setFilaments(r, { name: "Other", colours: [...LOADED.colours].reverse() });
+  p = poster.posterise(flowers, poster.parse(JSON.stringify(r)));
+  assert.deepEqual(p.colours[0], poster.fromHex(LOADED.colours[1].colour));
+  poster.setFilaments(r, null);
+  p = poster.posterise(flowers, r);
+  assert.deepEqual(p.colours.slice(0, 2).map(poster.hex), [LOADED.colours[1].colour, "#fefefe"]);
+  // And its own again.
+  for (const i of [0, 1]) poster.replaceColour(r, i, null);
+  assert.deepEqual(poster.posterise(flowers, r).colours, before.picture);
+});
+
+test("a picture whose poster's matched to filaments is built in them, not in the picture's own palette", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "poster-"));
+  try {
+    const file = path.join(dir, "flowers.png");
+    fs.writeFileSync(file, encode({ ...flowers, depth: 8 }));
+    const r = poster.recipe({ soften: 0, smooth: 0, speck: 0, filaments: LOADED,
+      colours: [[20, 20], [20, 13], [2, 2], [70, 2]].map(([x, y]) => ({ samples: [sampleAt(flowers, x, y)] })) });
+    r.colours[2].filament = 2;
+    const image = { ...decoration.defaults("image"), style: "fill", file, colours: 5, palette: "#101908 #881c34", match: "pixels", mapping: "2 1" };
+    const map = engraving.colourMapOf({ file, poster: r }, image);
+    const [layers] = engraving.fillLayers({ file, poster: r }, 80, 5, 0.1, "none", 0.0, map);
+    // Named by their slots in the printer.
+    assert.deepEqual(layers.map(([n, rgb]) => [n, poster.hex(rgb)]).sort((a, b) => a[0] - b[0]),
+      [[2, "#000000"], [4, "#fec600"], [5, "#ffffff"], [7, "#00ae42"]]);
+    const p = engraving.colourPreview({ file, poster: r }, image);
+    assert.equal(p.posterFilaments, "AMS");
+    assert.deepEqual(p.found.map((c, i) => p.filaments[p.assign[i]] === c), [true, true, true, true]);
+    // Without filaments, the picture's palette counts as it did.
+    assert.equal(engraving.colourMapOf({ file, poster: poster.recipe({}) }, image).palette, image.palette);
+    assert.equal(engraving.colourMapOf(file, image).match, "pixels");
+    assert.equal(engraving.colourMapOf({ file, poster: r }, { ...image, mapping: "- 2" }).mapping, "- *");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

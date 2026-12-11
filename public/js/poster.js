@@ -3,6 +3,7 @@
 // printed in, picked out by clicking on it - made or changed on a picture
 // from the thingmaker folder, and kept in its posters folder as NAME.json,
 // for any picture decoration to be coloured by.
+import * as filaments from "/lib/filaments.js";
 import * as poster from "/lib/poster.js";
 import { connect } from "../../static/folder.js";
 import * as dialogs from "./dialogs.js";
@@ -31,6 +32,8 @@ const state = {
   redo: [],
   dirty: false,
   palette: FALLBACK_PALETTE,
+  palettes: [], // the palettes in the palettes folder: [{name, colours: [{colour, type, name}]}...]
+  design: null, // the palette of the design in the editor that opened this, as its printer can print it: {name, colours}
 };
 
 function status(text, flash = false) {
@@ -92,6 +95,25 @@ async function loadPalette() {
   }
 }
 
+/** Read the palettes folder's palettes. */
+async function loadPalettes() {
+  const out = [];
+  try {
+    const dir = await state.folder.handle.getDirectoryHandle(filaments.FOLDER);
+    for await (const [name, h] of dir.entries()) {
+      if (h.kind !== "file" || !name.toLowerCase().endsWith(".json")) continue;
+      try {
+        out.push(filaments.parsePalette(await (await h.getFile()).text(), name.slice(0, -5)));
+      } catch (e) {
+        // (not a palette)
+      }
+    }
+  } catch (e) {
+    // (no palettes folder yet)
+  }
+  state.palettes = out.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+}
+
 /** The posters in the posters folder: [name...]. */
 async function listPosters() {
   const out = [];
@@ -120,6 +142,96 @@ async function readPoster(name) {
     return null;
   }
 }
+
+// -- filaments --
+
+const LAST_FILAMENTS = "thingmaker-poster-filaments";
+const sameColours = (a, b) => Boolean(a && b) && a.colours.length === b.colours.length &&
+  a.colours.every((f, i) => f.colour.toLowerCase() === b.colours[i].colour.toLowerCase());
+
+/** The design's palette, from the address the editor opened this at
+(?palette=NAME&colours=c03030,...&slots=4), or null. */
+function designFilaments(params) {
+  const colours = (params.get("colours") || "").split(",").filter((c) => /^[0-9a-f]{6}$/i.test(c)).map((c) => `#${c.toLowerCase()}`);
+  if (!colours.length) return null;
+  const name = params.get("palette") || "The design's";
+  const slots = Number(params.get("slots")) || colours.length;
+  const made = { name, colours: colours.map((colour) => ({ colour, type: "", name: "" })) };
+  const kept = state.palettes.find((p) => p.name === name);
+  // (Its filaments' names, if it's as it is in the palettes folder. Those its printer has no slots for aren't used.)
+  return { name, colours: (sameColours(kept, made) ? kept : made).colours.map((f, i) => (i < slots ? { ...f } : { ...f, off: true })) };
+}
+
+/** The filaments a new poster starts with: the design's, or the last chosen here, or none. */
+function startingFilaments() {
+  if (state.design) return state.design;
+  let last = null;
+  try {
+    last = localStorage.getItem(LAST_FILAMENTS);
+  } catch (e) {
+    // (not kept, then)
+  }
+  return state.palettes.find((p) => p.name === last) || null;
+}
+
+/** Print the poster in other filaments ({name, colours}), or (null) in colours of its own. */
+function useFilaments(palette) {
+  remember();
+  poster.setFilaments(state.recipe, palette);
+  try {
+    localStorage.setItem(LAST_FILAMENTS, palette ? palette.name : "");
+  } catch (e) {
+    // (not kept, then)
+  }
+  status(palette ? `Each colour is now printed in the nearest of ${palette.name}'s filaments` : "Each colour is now the picture's own");
+  changed(true);
+}
+
+/** Read the filaments a Bambu Studio project is set up with, keep them as a palette, and use them. */
+function filamentsFrom3mf() {
+  const input = el("input", { type: "file", accept: ".3mf" });
+  input.addEventListener("change", async () => {
+    const file = input.files[0];
+    if (!file) return;
+    try {
+      const colours = filaments.projectFilaments(new Uint8Array(await file.arrayBuffer()));
+      const asked = await dialogs.prompt(`Keep ${file.name}'s ${colours.length} filaments as a palette`, "Palette name", file.name.replace(/\.3mf$/i, ""));
+      if (!asked || !asked.trim()) return;
+      const name = filaments.safeName(asked);
+      if (name.toLowerCase() === "default") throw new Error("Default is the default palette's name: choose another");
+      const old = state.palettes.filter((p) => p.name.toLowerCase() === name.toLowerCase());
+      if (old.length && !(await dialogs.confirm("Replace it?", `There's a palette called ${old[0].name} already. Replace its filaments with these?`,
+        "Replace", "Cancel"))) return;
+      const h = await fileHandle(`${filaments.FOLDER}/${filaments.fileName(name, colours.length)}`, { create: true });
+      if (!h) throw new Error("Can't write in the palettes folder");
+      const w = await h.createWritable();
+      await w.write(filaments.paletteText(name, colours));
+      await w.close();
+      // (One of the same name with another number of filaments has another file: this one's instead of it.)
+      const dir = await state.folder.handle.getDirectoryHandle(filaments.FOLDER);
+      for (const p of old) {
+        const was = filaments.fileName(p.name, p.colours.length);
+        if (was.toLowerCase() !== filaments.fileName(name, colours.length).toLowerCase()) await dir.removeEntry(was).catch(() => {});
+      }
+      await loadPalettes();
+      useFilaments({ name, colours });
+    } catch (e) {
+      await dialogs.message("Can't use its filaments", e.message);
+    }
+  });
+  input.click();
+}
+
+/** A filament in words: "Filament 3 (Bambu PLA Basic)". */
+function filamentName(slot) {
+  const f = state.recipe.filaments.colours[slot - 1];
+  const name = f.name.replace(/\s*@.*$/, ""); // (Bambu Studio's names say the printer: "Bambu PLA Basic @BBL P1S")
+  return `Filament ${slot}${name ? ` (${name})` : ""}`;
+}
+
+/** How good a match a filament is, in words. */
+const CLOSE = 8, FAIR = 20; // (CIEDE2000)
+const matchName = (difference) => (difference < CLOSE ? "close match" : difference < FAIR ? "fair match" : "poor match");
 
 // -- opening and saving --
 
@@ -191,7 +303,7 @@ async function choosePoster() {
   const chosen = await dialogs.chooseFrom("Open poster", "Poster", [[NEW, "A new poster"], ...names.map((n) => [n, n])]);
   if (!chosen) return;
   if (chosen === NEW) {
-    state.recipe = poster.recipe({ picture: state.picture || "" });
+    state.recipe = poster.recipe({ picture: state.picture || "", filaments: startingFilaments() });
     state.name = null;
     state.selected = -1;
     state.dirty = false;
@@ -267,7 +379,14 @@ function editor() {
 where it was asked for). Whether there was one to tell. */
 function tellEditor() {
   const tab = editor();
-  if (tab) tab.postMessage({ type: "thingmaker-poster-saved", name: state.name, picture: state.picture }, location.origin);
+  if (tab) {
+    // (With the filaments it's printed in, and the colours of those it uses.)
+    const f = state.recipe.filaments;
+    compute();
+    const used = f && state.result ? [...new Set(state.result.filaments.filter((m, i) => m && state.result.counts[i]).map((m) => poster.hex(m.rgb)))] : [];
+    tab.postMessage({ type: "thingmaker-poster-saved", name: state.name, picture: state.picture,
+      filaments: f && { name: f.name, colours: f.colours.map((c) => c.colour), used } }, location.origin);
+  }
   return Boolean(tab);
 }
 
@@ -391,12 +510,16 @@ function clicked(e) {
       return;
     }
     remember();
-    colours.push({ name: `Colour ${colours.length + 1}`, range: poster.DEFAULT_RANGE, samples: [s], output: null });
+    let n = colours.length + 1;
+    while (colours.some((c) => c.name === `Colour ${n}`)) n++;
+    colours.push({ name: `Colour ${n}`, range: poster.DEFAULT_RANGE, samples: [s], output: null, filament: null });
     state.selected = colours.length - 1;
     status(`New colour from ${poster.hex(rgb)} - Shift+click to add more of the picture to it`);
   }
   state.dirty = true;
   update({ now: true });
+  const m = state.result.filaments[state.selected];
+  if (m) status(`${$("#status").textContent}. Printed in ${filamentName(m.slot)}: ${matchName(m.difference)}`);
 }
 
 // -- undo --
@@ -472,21 +595,79 @@ function changed(now = false) {
   update({ now });
 }
 
-/** Choose a colour's printed colour: one of the palette's, the picture's own, or any. */
-async function chooseOutput(c) {
-  const picker = el("input", { type: "color", value: c.output || poster.hex(state.result.colours[state.recipe.colours.indexOf(c)]) });
-  const chosen = await dialogs.modal(`${c.name}'s colour`, (close) => ({
-    body: el("div", {},
-      el("div", { class: "note" }, "The design's filaments (the default palette):"),
-      el("div", { class: "swatches" }, state.palette.map((h) => el("button", { type: "button", style: `background:${h}`, title: h,
-        onclick: () => close(h) }))),
-      el("div", { class: "note" }, "Or any colour:"), picker),
-    buttons: [["Cancel", null], ["The picture's own", () => ""], ["Use this colour", () => picker.value, "primary"]],
-  }));
-  if (chosen === null || chosen === undefined) return;
-  remember();
-  c.output = chosen || null;
+/** Print colour i as another (poster.replaceColour()'s `to`), or (null) as its own again. */
+function replaceColour(i, to) {
+  const c = state.recipe.colours[i];
+  const was = [c.output, c.filament].join();
+  const before = snapshot();
+  poster.replaceColour(state.recipe, i, to);
+  if ([c.output, c.filament].join() === was) return;
+  state.undo.push(before);
+  state.redo = [];
+  showHistory();
+  state.selected = i;
   changed(true);
+  const m = state.result.filaments[i];
+  const as = `${m ? filamentName(m.slot) : poster.hex(state.result.colours[i])}`;
+  status(!to ? `${c.name} is automatic again: ${m ? as : "the picture's own colour"}`
+    : to.colour && m && m.difference >= 1 ? `${c.name} is replaced by ${to.colour}, printed in ${as}: ${matchName(m.difference)}`
+      : `${c.name} is replaced by ${as}`);
+}
+
+/** Every colour as its own again. */
+function replaceNone() {
+  remember();
+  state.recipe.colours.forEach((c, i) => poster.replaceColour(state.recipe, i, null));
+  status("Every colour is automatic again");
+  changed(true);
+}
+
+/** Choose what colour i's printed as: one of the filaments loaded (if the
+poster has some - if not, one of the palette's), another of the poster's
+colours, any colour at all, or its own. */
+async function chooseOutput(i) {
+  if (!state.result) return;
+  const p = state.result;
+  const c = state.recipe.colours[i];
+  const own = p.picture[i];
+  const all = state.recipe.filaments;
+  const nearest = all ? poster.filamentFor(all, own).slot : null;
+  const picker = el("input", { type: "color", value: poster.hex(p.own[i]) });
+  const swatches = (colours, close) => el("div", { class: "swatches" }, colours.map(([h, title]) => el("button", { type: "button",
+    style: `background:${h}`, title, onclick: () => close({ colour: h }) })));
+  const others = state.recipe.colours.map((o, j) => [poster.hex(p.picture[j]), `${o.name}, ${poster.hex(p.picture[j])}`]).filter((o, j) => j !== i);
+  const chosen = await dialogs.modal(`Print ${c.name} as`, (close) => ({
+    body: el("div", {},
+      el("div", { class: "note own-colour" }, "The colour in the picture:", el("span", { class: "chip", style: `background:${poster.hex(own)}` })),
+      all ? el("div", { class: "filament-list" }, all.colours.map((f, k) => {
+        const m = poster.filamentFor({ colours: [{ colour: f.colour }] }, own);
+        return el("button", { type: "button", class: p.filaments[i].slot === k + 1 ? "now" : null, disabled: Boolean(f.off), onclick: () => close({ slot: k + 1 }) },
+          el("span", { class: "chip", style: `background:${f.colour}` }), el("span", {}, filamentName(k + 1)),
+          el("span", { class: "note" }, f.off ? "not in use" : `${k + 1 === nearest ? "nearest, " : ""}${matchName(m.difference)}`));
+      })) : el("div", {}, el("div", { class: "note" }, "The design's filaments (the default palette):"), swatches(state.palette.map((h) => [h, h]), close)),
+      others.length ? el("div", { class: "note" }, "Another of the picture's colours:") : null,
+      others.length ? swatches(others, close) : null,
+      el("div", { class: "note" }, all ? "Or any colour (it's printed in the filament nearest it):" : "Or any colour:"), picker),
+    buttons: [["Cancel", null], [all ? "Automatic (the nearest)" : "The picture's own", { own: true }], ["Use this colour", () => ({ colour: picker.value }), "primary"]],
+  }));
+  if (chosen) replaceColour(i, chosen.own ? null : chosen);
+}
+
+/** A row of swatches to print colour i as, in one click: the filaments in
+use (or the palette's colours), its own, or (...) any other. */
+function printAs(c, i) {
+  const all = state.recipe.filaments;
+  const p = state.result;
+  const replaced = poster.isReplaced(c);
+  const choices = all ? all.colours.map((f, k) => ({ colour: f.colour, to: { slot: k + 1 }, title: filamentName(k + 1), off: f.off }))
+    : state.palette.map((h) => ({ colour: h.toLowerCase(), to: { colour: h }, title: h }));
+  const shown = all ? p && p.filaments[i] && p.filaments[i].slot : c.output;
+  return el("div", { class: "print-as" }, "Print as:",
+    el("button", { type: "button", class: "auto", "aria-pressed": String(!replaced), onclick: () => replaceColour(i, null),
+      title: all ? "The filament nearest the colour in the picture" : "The picture's own colour" }, "Auto"),
+    choices.filter((o) => !o.off).map((o) => el("button", { type: "button", class: "swatch", style: `background:${o.colour}`, title: `Replace ${c.name} with ${o.title}`,
+      "aria-label": o.title, "aria-pressed": String(replaced && shown === (all ? o.to.slot : o.colour)), onclick: () => replaceColour(i, o.to) })),
+    el("button", { type: "button", title: "Another of the picture's colours, or any colour at all", onclick: () => chooseOutput(i) }, "Other..."));
 }
 
 function colourRow(c, i) {
@@ -494,6 +675,9 @@ function colourRow(c, i) {
   const p = state.result;
   const shown = p && p.colours[i] ? poster.hex(p.colours[i]) : "#888888";
   const share = p && p.counts[i] !== undefined ? `${((100 * p.counts[i]) / (p.width * p.height)).toFixed(1)}%` : "";
+  // The filament it's printed in, and any other colours that come out the same.
+  const m = p && p.filaments[i] && state.recipe.filaments ? p.filaments[i] : null;
+  const alike = m ? colours.filter((o, j) => j !== i && p.filaments[j] && p.filaments[j].slot === m.slot).map((o) => o.name) : [];
   const number = el("input", { type: "number", min: 0, max: 100, step: 1, value: c.range });
   const slider = el("input", { type: "range", min: 0, max: 60, step: 1, value: Math.min(60, c.range) });
   const setRange = (v) => {
@@ -537,8 +721,9 @@ function colourRow(c, i) {
     changed(true);
   };
   const row = el("div", { class: `colour-row${i === state.selected ? " selected" : ""}` },
-    el("button", { type: "button", class: "out", style: `background:${shown}`, title: c.output ? `Printed ${c.output}: click to change`
-      : `The picture's own colour here (${shown}): click to choose a filament's`, onclick: () => chooseOutput(c) }),
+    el("button", { type: "button", class: "out", style: `background:${shown}`, title: m ? `Printed in ${filamentName(m.slot)}, ${shown}: click to print it as another`
+      : c.output ? `Replaced by ${c.output}: click to change`
+      : `The picture's own colour here (${shown}): click to print it as another`, onclick: () => chooseOutput(i) }),
     name,
     el("span", { class: "tools" },
       el("span", { class: "note", title: "How much of the poster is this colour" }, share),
@@ -549,6 +734,17 @@ function colourRow(c, i) {
       el("button", { type: "button", title: "Move up (a pixel in range of two colours goes to the nearer)", onclick: () => move(-1), disabled: i === 0 }, "↑"),
       el("button", { type: "button", title: "Move down", onclick: () => move(1), disabled: i === colours.length - 1 }, "↓"),
       el("button", { type: "button", title: "Delete this colour", onclick: remove }, "✕")),
+    m || (p && p.picture[i] && c.output) ? el("div", { class: "match" },
+      el("span", { class: "chip", style: `background:${poster.hex(p.picture[i])}`, title: `The colour in the picture: ${poster.hex(p.picture[i])}` }), "\u2192",
+      // (Replaced by a colour that's no filament's: that, then the filament nearest it.)
+      m && c.output && m.difference >= 1 ? [el("span", { class: "chip", style: `background:${c.output}`, title: `Replaced by ${c.output}` }), "\u2192"] : null,
+      el("span", { class: "chip", style: `background:${shown}` }), m ? filamentName(m.slot) : shown,
+      // (How like it is says nothing of one that's been replaced by that very filament.)
+      m && !m.chosen && !(c.output && m.difference < 1)
+        ? el("span", { class: m.difference < FAIR ? "quality" : "quality poor", title: `How different they look: ${m.difference.toFixed(0)} (1 is just noticeable)` }, matchName(m.difference)) : null,
+      poster.isReplaced(c) ? el("span", { class: "quality" }, "replaced") : null,
+      alike.length ? el("span", { class: "alike" }, `The same filament as ${alike.join(", ")}`) : null) : null,
+    printAs(c, i),
     el("label", { class: "range", title: "How different from the samples a pixel can be and still be this colour (0: exactly the same; 20: about as different as two shades of one colour)" },
       "Range", slider, number),
     el("div", { class: "samples" }, "Samples:", c.samples.map((s, k) => el("button", { type: "button", class: "sample", style: `background:${poster.hex(s.rgb)}`,
@@ -565,6 +761,48 @@ function colourRow(c, i) {
     draw();
   });
   return row;
+}
+
+/** The filaments the poster's printed in: a palette's, and which of them to use. */
+function filamentSection() {
+  const f = state.recipe.filaments;
+  const OWN = "\u0000own", AS_IS = "\u0000as-is";
+  const kept = f ? state.palettes.find((p) => p.name === f.name) : null;
+  const pick = el("select", {}, el("option", { value: OWN }, "None: the picture's own colours"),
+    f && !kept ? el("option", { value: AS_IS, selected: true }, f.name || "Its own") : null,
+    state.palettes.map((p) => el("option", { value: p.name, selected: Boolean(f) && p.name === f.name }, `${p.name} (${p.colours.length})`)));
+  pick.addEventListener("change", () => {
+    if (pick.value !== AS_IS) useFilaments(pick.value === OWN ? null : state.palettes.find((p) => p.name === pick.value));
+  });
+  const on = f ? f.colours.filter((c) => !c.off).length : 0;
+  const used = new Set(f && state.result ? state.result.filaments.filter((m, i) => m && state.result.counts[i]).map((m) => m.slot) : []);
+  const toggle = (c, i) => {
+    if (!c.off && on === 1) {
+      status("It needs at least one filament", true);
+      return;
+    }
+    remember();
+    if (c.off) delete c.off;
+    else c.off = true;
+    status(`${filamentName(i + 1)} is ${c.off ? "left out" : "in use"}`);
+    changed(true);
+  };
+  return [
+    el("h3", {}, "Printer's filaments"),
+    el("div", { class: "filament-pick" }, pick,
+      el("button", { type: "button", title: "Read the filaments from a Bambu Studio project (.3mf), and keep them in the palettes folder. " +
+        "In Bambu Studio, sync the filaments with the printer, then save the project", onclick: filamentsFrom3mf }, "From a 3MF...")),
+    f ? el("div", { class: "slots" }, f.colours.map((c, i) => el("button", { type: "button", class: `slot${c.off ? " off" : ""}`, "aria-pressed": String(!c.off),
+      title: `${filamentName(i + 1)}, ${c.colour}: ${c.off ? "left out - click to use it" : `${used.has(i + 1) ? "used by this poster" : "not needed by this poster"} - click to leave it out`}`,
+      onclick: () => toggle(c, i) }, el("span", { class: "chip", style: `background:${c.colour}` }), String(i + 1)))) : null,
+    el("div", { class: "note" }, f ? `The poster is shown in these filaments: each colour in the one nearest it. It uses ${used.size} of them. Click one to leave it out.`
+      : "Choose what's loaded in the printer to see the poster in those colours."),
+    f && kept && !sameColours(kept, f) ? el("div", { class: "note" }, `The palette ${kept.name} has changed since. `,
+      el("button", { type: "button", onclick: () => useFilaments(kept) }, "Use it as it is now")) : null,
+    state.design && !sameColours(state.design, f)
+      ? el("div", { class: "note" }, `The design is printed in ${state.design.name}. `,
+      el("button", { type: "button", onclick: () => useFilaments(state.design) }, "Use the design's")) : null,
+  ];
 }
 
 function setting(label, input, tip) {
@@ -605,8 +843,12 @@ function renderSide() {
   side.replaceChildren(
     el("div", { class: "note" }, "Click the picture to start a colour from what's there: everything in its range, all over the picture, " +
       "becomes that colour. Shift+click to add another sample to the selected colour (two shades of green, say); " +
-      "Resample to take a colour's sample again, from the next click. Ctrl+Z undoes a change."),
+      "Resample to take a colour's sample again, from the next click. Print as replaces a colour with any other, " +
+      "as a solarised picture does. Ctrl+Z undoes a change."),
+    ...filamentSection().filter(Boolean),
     el("h3", {}, `Colours (${r.colours.length})`),
+    r.colours.some(poster.isReplaced) ? el("div", { class: "note" }, "Some colours are replaced by others. ",
+      el("button", { type: "button", onclick: replaceNone }, "All automatic")) : "",
     el("div", { class: "colours" }, r.colours.map(colourRow)),
     el("h3", {}, "Everything else"),
     el("div", { class: "settings" },
@@ -664,10 +906,12 @@ async function start() {
   renderSide();
   state.folder = await connect();
   await loadPalette();
+  await loadPalettes();
   // (?image=PATH&poster=NAME: the picture, and the poster to change - a new one if there's none.)
   const params = new URL(location.href).searchParams;
+  state.design = designFilaments(params);
   if (params.get("poster")) await openPoster(params.get("poster"));
-  else state.recipe = poster.recipe({ picture: params.get("image") || "" });
+  else state.recipe = poster.recipe({ picture: params.get("image") || "", filaments: startingFilaments() });
   const picture = params.get("image") || state.recipe.picture;
   if (picture) await openPicture(picture);
   showNames();

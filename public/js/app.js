@@ -516,14 +516,54 @@ let posterMaker = null;
 
 /** Open the poster maker in a tab of its own (the web version's
 postermaker/): on the picture at `file` and the poster named `name`, if
-they're given; `use(name)` puts the poster in the design when it's saved. */
+they're given, and told the filaments the design's printed in; `use(name)` puts the poster in the design when it's saved. */
 function openPosterMaker(file, name = null, use = null) {
   const url = new URL("postermaker/", location.href);
   if (file) url.searchParams.set("image", file);
   if (name) url.searchParams.set("poster", name);
+  const palette = state.design && state.design.palette;
+  if (palette) {
+    url.searchParams.set("palette", palette.name);
+    url.searchParams.set("colours", palette.colours.map((c) => c.slice(1)).join(","));
+    url.searchParams.set("slots", String(filamentSlots()));
+  }
   const tab = window.open(url.href, "thingmaker-postermaker");
   posterMaker = tab ? { window: tab, use } : null;
   if (tab) tab.focus();
+}
+
+/** How many filaments the design's printer has. */
+function filamentSlots() {
+  return (state.meta.printerSlots || {})[state.design.printer || "P1S"] || 4;
+}
+
+// The filaments last offered to the design from a poster (so each is only offered once).
+let offeredFilaments = "";
+
+/** A poster made for `filaments` ({name, colours, used: the colours it
+prints in}) is used in the design: if the design's filaments haven't all
+those colours, they'd be printed in others - offer it the poster's. */
+async function offerFilaments(name, filaments) {
+  if (!filaments || !filaments.used.length) return;
+  const palette = state.design.palette;
+  const loaded = palette ? palette.colours.slice(0, filamentSlots()).map((c) => c.toLowerCase()) : [];
+  if (filaments.used.every((c) => loaded.includes(c))) return;
+  const theirs = filaments.colours.map((c) => c.toLowerCase());
+  // (A printer may not have slots for all the poster uses.)
+  const slots = filamentSlots();
+  const short = filaments.used.every((c) => theirs.slice(0, slots).includes(c)) ? ""
+    : `The ${state.design.printer || "P1S"} has only ${slots} filaments, and the poster uses some of ${filaments.name}'s after those: ` +
+      "they'll be printed in the nearest of the first " + slots + ".";
+  const key = JSON.stringify(theirs);
+  if (key === offeredFilaments || (palette && key === JSON.stringify(palette.colours.map((c) => c.toLowerCase())))) {
+    if (short) status(short, 15000, true);
+    return;
+  }
+  offeredFilaments = key;
+  if (await dialogs.confirm("Use the poster's filaments?", `The poster ${name} is matched to the filaments in ${filaments.name}, but this design ${
+    palette ? `is printed in ${palette.name}` : "has no palette"}. Print the design in ${filaments.name}?${short ? `\n\n${short}` : ""}`, "Use them", "Leave it")) {
+    await change({ op: "set_palette", palette: { name: filaments.name, colours: filaments.colours } });
+  }
 }
 
 /** Read the posters folder's list of posters again. */
@@ -549,17 +589,20 @@ window.addEventListener("message", async (e) => {
   if (mine && posterMaker.use) {
     await posterMaker.use(name);
     status(`Using the poster ${name}`, 8000);
+    await loadPalettes(); // (it may have kept a new one)
+    await offerFilaments(name, e.data.filaments);
   } else status(`Saved the poster ${name} - choose it as a picture's Poster to use it`, 8000);
   refresh();
 });
 
-// Back in this tab: the posters folder read again, in case one's been made
+// Back in this tab: the posters and palettes read again, in case one's been made
 // or changed elsewhere (in a poster maker opened on its own, say).
 document.addEventListener("visibilitychange", async () => {
   if (document.hidden || !state.design) return;
-  const before = JSON.stringify(state.posters);
+  const before = JSON.stringify([state.posters, state.palettes]);
   await loadPosters();
-  if (JSON.stringify(state.posters) !== before) {
+  await loadPalettes();
+  if (JSON.stringify([state.posters, state.palettes]) !== before) {
     forgetPreviews();
     rebuildProps_();
   }

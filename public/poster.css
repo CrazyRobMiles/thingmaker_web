@@ -36,3 +36,23 @@ body.picking #views canvas {
   cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M2 22l1.2-4.2 9.4-9.4 3 3-9.4 9.4z' fill='white' stroke='black' stroke-width='1.3' stroke-linejoin='round'/%3E%3Cpath d='M11.5 7.3l2.3-2.3a3 3 0 0 1 4.2 0l1 1a3 3 0 0 1 0 4.2l-2.3 2.3z' fill='black'/%3E%3Cpath d='M10.6 6.4l7 7' stroke='black' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") 2 22, crosshair;
 }
 .colour-row .resample.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+/* The printer's filaments, and which each colour's printed in. */
+.chip { display: inline-block; flex: none; width: 16px; height: 16px; border: 1px solid #777; border-radius: 3px; }
+.filament-pick { display: flex; gap: 6px; }
+.filament-pick select { flex: 1; min-width: 0; }
+.slots { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
+.slots .slot { display: flex; align-items: center; gap: 4px; padding: 2px 5px; font-size: 12px; }
+.slots .slot.off { opacity: 0.4; text-decoration: line-through; }
+.colour-row .match { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 5px; font-size: 12px; }
+.colour-row .match .quality { color: var(--muted); }
+.colour-row .match .quality.poor { color: #b03020; font-weight: 600; }
+.colour-row .match .alike { flex-basis: 100%; color: var(--muted); }
+.colour-row .print-as { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 3px; font-size: 12px; }
+.colour-row .print-as button { padding: 0 5px; font-size: 12px; min-height: 20px; }
+.colour-row .print-as .swatch { width: 20px; height: 20px; padding: 0; border: 1px solid #777; border-radius: 3px; }
+.colour-row .print-as [aria-pressed=true] { outline: 2px solid var(--accent); outline-offset: 1px; }
+.own-colour { display: flex; align-items: center; gap: 6px; }
+.filament-list { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
+.filament-list button { display: flex; align-items: center; gap: 8px; text-align: left; }
+.filament-list button .note { margin-left: auto; }
+.filament-list button.now { border-color: var(--accent); background: var(--accent-soft); }

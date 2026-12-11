@@ -626,6 +626,9 @@ function layerFields(form, ctx, kind, settings, set, owner, preview) {
     if (fieldName === "palette" || fieldName === "mapping") continue;
     // (A poster's colours are its own, however many: Colours doesn't count.)
     if (kind === "image" && fieldName === "colours" && settings.poster) continue;
+    // (Nor does Match, if the poster's matched to filaments already.)
+    if (kind === "image" && fieldName === "match" && settings.poster &&
+      (ctx.posters || []).some((p) => p.name === settings.poster && p.filaments !== null)) continue;
     const value = settings[fieldName];
     const setValue = (v) => set(fieldName, v);
     let widget;
@@ -789,6 +792,15 @@ function colourWidgets(p, ctx, settings, set) {
     el("figure", {}, canvasOf(p.original, "picture"), el("figcaption", {}, "The picture")),
     el("figure", {}, canvasOf(p.result, "printed"), el("figcaption", {}, "Printed (checks: left out)"))));
 
+  if (p.posterFilaments !== null && p.posterFilaments !== undefined) {
+    // The poster's filaments: chosen in the poster maker.
+    out.push(el("div", { class: "note" }, `Filaments: the poster ${settings.poster}'s (${p.posterFilaments}) - it's printed as the poster ` +
+      "maker shows it. Edit the poster to change which filament a colour's printed in."),
+    el("div", { class: "filaments" }, p.filaments.map((c, i) => el("span", { class: "filament" }, el("b", {}, String(i + 1)), swatch(c)))));
+    out.push(...mappingTable(p, set, true));
+    return out;
+  }
+
   // The filaments: the palette, or (with none) the picture's own colours.
   const palette = String(settings.palette || "").split(/[\s,;]+/).filter(Boolean);
   const setPalette = (colours) => set("palette", colours.join(" "));
@@ -844,7 +856,13 @@ function colourWidgets(p, ctx, settings, set) {
   filaments.append(from3mf);
   out.push(filaments);
 
-  // The mapping: each of the picture's colours to a filament.
+  out.push(...mappingTable(p, set));
+  return out;
+}
+
+/** The mapping: each of the picture's colours to a filament (or, `leaveOutOnly`,
+just whether to leave it out). */
+function mappingTable(p, set, leaveOutOnly = false) {
   const entries = p.found.map((_, i) => (p.explicit[i] ? (p.assign[i] < 0 ? "-" : String(p.assign[i] + 1)) : "*"));
   const setEntry = (i, v) => {
     const next = entries.map((e, j) => (j === i ? v : e));
@@ -855,7 +873,7 @@ function colourWidgets(p, ctx, settings, set) {
   p.found.forEach((c, i) => {
     const to = p.assign[i];
     const options = [["*", p.explicit[i] ? "Default" : to < 0 ? "Default (left out)" : `Default (${to + 1})`],
-      ...p.filaments.map((f, j) => [String(j + 1), `${j + 1}  ${f}`]), ["-", "Leave out"]];
+      ...(leaveOutOnly ? [] : p.filaments.map((f, j) => [String(j + 1), `${j + 1}  ${f}`])), ["-", "Leave out"]];
     const select = el("select");
     for (const [value, text] of options) {
       const option = el("option", { value }, text);
@@ -866,7 +884,6 @@ function colourWidgets(p, ctx, settings, set) {
     table.append(el("div", { class: "map-row" }, swatch(c, `The picture's colour ${i + 1}: ${c}`), el("span", {}, "→"), select,
       to < 0 ? el("span", { class: "swatch left-out", title: "Left out" }) : swatch(p.filaments[to], `Filament ${to + 1}: ${p.filaments[to]}`)));
   });
-  out.push(el("div", { class: "note" }, "The picture's colours, darkest first, and the filament each is printed in:"), table);
-  return out;
+  return [el("div", { class: "note" }, "The picture's colours, darkest first, and the filament each is printed in:"), table];
 }
 

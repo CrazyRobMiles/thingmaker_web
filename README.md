@@ -316,8 +316,26 @@ Node version can work on the same ones.
   else** names. **Soften** blurs the picture before matching (so speckled
   areas come out as one), **Smooth edges** tidies the outlines, and
   **Smallest patch** merges specks too small to print into what's round
-  them. Each colour is printed in its pixels' average colour, or in one of
-  the default palette's filaments (click its swatch). **Open picture...**
+  them. Each colour is printed in its pixels' average colour, unless
+  **Print as** replaces it: with a filament in one click, or (**Other...**)
+  with another of the picture's colours or any colour at all, however unlike
+  it - dark for light, say, for a solarised picture. **Auto** puts one back,
+  and **All automatic** all of them.
+  **Printer's filaments** shows the poster as the printer will print it:
+  choose a palette, or **From a 3MF...** to read the filaments a Bambu
+  Studio project is set up with (sync them with the printer there, then
+  save the project) and keep them as a palette. Each colour picked is then
+  printed in the filament that looks nearest it, and its row says which,
+  and how good a match it is; **Print as** chooses another (a replacement
+  that's no filament's colour is printed in the filament nearest *it*), and click
+  a filament to leave it out (it's not for this job, say). Colours matched
+  to the same filament print as one. The picture then prints in exactly those
+  filaments, whatever its own palette, Match and mapping say (though a colour
+  can still be left out). A poster keeps a copy of its filaments;
+  a new one starts with the palette of the design it was opened from (as
+  many as its printer has slots for), or the last one used. If a design
+  using the poster hasn't got the filaments it was matched to, the editor
+  offers it the poster's. **Open picture...**
   tries the poster on another picture; **Open poster...** changes another
   poster, or starts a new one; **Save poster** (Ctrl+S) and **Save as...**
   keep it in `posters/`. Opened from a picture's Poster, saving it makes it
