@@ -126,8 +126,6 @@ You can change the style of your box and how it is made. Here are a few box prop
 3. **Bolted Panels** The default box is printed all in one. If you select **Bolted-together panels** the box is created as panels which are bolted together using M3 bolts. 
 4. **Fit Height** You can set the box height yourself, or you can ask the thingmaker to set the height of the box to match the elements in it. If we select this the box we are editing will be the same height as the PICO. 
 
-   ![Fit height to what's in it](docs/images/fix-box-height.png)
-
 5. **Thickness** You can set the thickness of the box sides and top and bottom. Note that if you make the sides too thin the overlap between the lid and the base may not print correctly. 
 
 ### Write on it
