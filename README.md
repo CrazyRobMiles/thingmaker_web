@@ -364,8 +364,19 @@ its base and a screen in a lid that folds up. Open the example
 ![A hinge's properties](docs/images/cyberdeck-hinge-properties.png)
 
 
+<!-- readme-only -->
 From here, the rest of this page is the full reference: every setting, what
 a design file holds, and how to run thingmaker on your own computer.
+<!-- /readme-only -->
+<!-- tutorial-only
+## Find out more
+
+The full reference is in thingmaker's README, in its
+[GitHub repository](https://github.com/CrazyRobMiles/thingmaker_web#readme):
+every setting, what a design file holds, and how to run thingmaker on your
+own computer. The repository also has the source code, and is the place to
+report a problem or suggest something new.
+-->
 
 <!-- tutorial:end -->
 
@@ -1346,6 +1357,9 @@ written, so the page on GitHub and the page in the editor can't drift apart:
   further down the README goes to the README on GitHub.
 - A picture not taken yet can stand as a `> 🖼️ *Picture to come: ...*`
   note with its image line in a comment. The page leaves both out.
+- Text between `<!-- readme-only -->` and `<!-- /readme-only -->` is only
+  in the README. Text in a `<!-- tutorial-only ... -->` comment is only in
+  the page.
 - `npm test` checks that every link in the tutorial has a heading to go to,
   and that every picture it shows is in `docs/images/`.
 

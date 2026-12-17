@@ -54,6 +54,13 @@ test("the Markdown the README uses", () => {
     "> 🖼️ *Picture to come: something.*",
     "<!-- ![hidden](docs/images/b.png) -->",
     "",
+    "<!-- readme-only -->",
+    "Only in the README.",
+    "<!-- /readme-only -->",
+    "<!-- tutorial-only",
+    "Only in the page.",
+    "-->",
+    "",
     "| A | B |",
     "| --- | --- |",
     "| 1 | 2 |",
@@ -65,6 +72,7 @@ test("the Markdown the README uses", () => {
   assert.match(page, /<a href="https:\/\/github\.com\/[^"]+#elsewhere" target="_blank" rel="noopener">away<\/a>/);
   assert.match(page, /<img src="docs\/images\/a\.png" alt="pic">/);
   assert.match(page, /<ol>\n<li>First, with more of it\.\n<ul>\n<li>inner a;<\/li>\n<li>inner b\.<\/li>\n<\/ul><\/li>\n<li>Second\.<\/li>\n<\/ol>/);
-  assert.doesNotMatch(page, /Picture to come|hidden/);
+  assert.doesNotMatch(page, /Picture to come|hidden|Only in the README/);
+  assert.match(page, /<p>Only in the page\.<\/p>/);
   assert.match(page, /<th>A<\/th><th>B<\/th><\/tr><\/thead><tbody><tr><td>1<\/td><td>2<\/td>/);
 });
