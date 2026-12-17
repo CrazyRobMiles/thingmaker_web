@@ -1,58 +1,444 @@
-# thingmaker (web)
+# thingmaker
 
-Design 3D-printable enclosures for electronics by placing devices on the
-surfaces of cases, in a web browser, the editor showing the real, printable
-parts as you work and writing them out as STL files. It comes two ways, sharing all the same code:
 
-- **The Node version**: a server (`node server.js`) holding the design model
-  and the geometry kernel, with designs kept on the server's disk.
-- **The web version**: a static site (for GitHub Pages, say) that runs
-  everything in the browser - Chrome or Edge - working in a folder on the
-  computer the browser's on. See [The web version](#the-web-version).
 
-## Setup
+Design 3D-printable things in your web browser: boxes and cases for
+electronics, pictures inlaid in several colours, and hinged cases like a
+cyberdeck. You place devices (a Raspberry Pi, a screen, buttons, a battery
+compartment) on the surfaces of a case, and it grows to fit them. The editor
+shows the real, printable parts as you work. When you're done, it writes STL
+files and a Bambu Studio project, ready to slice and print.
 
-- Node.js 18 or later, then `npm install`.
+![web thingmaker screnshot](/docs/images/webthingmaker.png)
 
-Everything else is JavaScript, or WebAssembly: solids are built with
-[manifold-3d](https://github.com/elalish/manifold), text with opentype.js, and the
-editor draws with three.js.
+**Try it now at [https://www.webthingmaker.com/](https://www.webthingmaker.com/)**,
+in Chrome or Edge on a desktop or laptop computer. There's nothing to
+install, and your designs stay on your own computer.
 
-## Use
+<!-- tutorial:start: from here to tutorial:end is also the editor's Help > Tutorial page (lib/tutorial.js) -->
 
-```
-node server.js designs/mybox.json          # the editor, with a design open (or none, for a new one)
-node server.js output/mybox/print          # just look at some STL files (kept up to date as they change)
-node build.js designs/mybox.json           # build from the command line
-node template.js designs/mybox.json        # device templates (see below)
-npm test                                   # tests
-```
+## Start here: thingmaker in your browser
 
-The server prints its address (http://127.0.0.1:8484/ unless that's taken)
-and opens it in your browser; `--no-open` stops that, `--port` picks
-another port. It only listens on this computer unless you give it
-`--host 0.0.0.0` - and then anyone who can reach it can read and write files
-where the editor's file dialogs go, so only do that on a network you trust.
+### What you need
 
-Where things are kept:
+- **Chrome or Edge**, or another browser built on Chromium (Opera, Vivaldi,
+  Chromium on a Raspberry Pi), on a desktop or laptop computer. Firefox,
+  Safari and phone browsers can't let a web page work in a folder on your
+  computer, which is how thingmaker keeps your designs.
+- **A folder for your designs.** An empty one is best to begin with:
+  thingmaker sets it up with example designs, pictures and fonts.
+- **A 3D printer** to print what you make. Build makes STL files, which any
+  slicer can print, and a project for **Bambu Studio** set up for a Bambu
+  Lab **P1S** or **H3C**, with each colour already assigned to a filament.
 
-- **Designs**: `designs/`, or set `THINGMAKER_DESIGNS`. The Open and Save
-  dialogs browse the server's disk, so a design can be anywhere.
-- **Subassemblies**: `subassemblies/`, or set `THINGMAKER_SUBASSEMBLIES`.
-- **Pictures** for decorations: anywhere on disk, though `images/` is the
-  place for them; the Browse dialog can also upload one from the computer
-  the browser is on into `images/`. See "Picture paths" below.
-- **Fonts** for engraved text: the ones installed on the computer, and any
-  in `fonts/`. That has the free Liberation Sans, Serif and Mono (SIL Open
-  Font License, `fonts/LICENSE-Liberation.txt`), which stand in for Arial,
-  Times New Roman and Courier New where those aren't installed - on a
-  Raspberry Pi, say, or in the web version. They have the same widths,
-  letter for letter, so text lays out the same, though the letters' shapes
-  differ a little (engraved text's volume is within a couple of percent).
-  Design files still name `arial`, so they're unchanged.
-- **Build output**: `output/<design file name>/` (a design not saved yet: named after the design, as the file it's saved as is).
+### Opening thingmaker
 
-### The editor
+1. Go to [https://www.webthingmaker.com/](https://www.webthingmaker.com/).
+2. Choose a folder when it asks. If you choose an empty folder, thingmaker
+   copies the examples into it: `designs/`, `images/`, `subassemblies/` and
+   `fonts/`. What you build goes in `output/`.
+3. Let the site see and change the files in that folder when the browser
+   asks. It can't see anything else on your computer. The browser remembers
+   the choice, and **File > Change folder...** picks another folder.
+
+![Choosing a folder](docs/images/start-choose-folder.png)
+
+Nothing is uploaded: the editor, the geometry and the builds all run inside
+your browser. Your designs are ordinary files in your folder, so you can copy
+them, back them up or keep them in git. The site also saves your work in the
+browser as you go, so a closed tab or a crash doesn't lose it (see [Getting
+work back](#getting-work-back)).
+
+
+### A quick look round the editor
+![The editor](docs/images/start-editor-tour.png) 
+
+- **The toolbar** along the top: the File menu, Undo and Redo, **Add thing**
+  (a case), **Add hinge**, **Add device**, **Add subassembly**, Delete,
+  **Build (F5)**, the **Design** and **Print parts** views, and **Lids** and
+  **Built model**, which change what the view shows.
+- **The 3D view** in the middle. Drag to turn it, Shift-drag or right-drag to
+  pan, and use the wheel to zoom. **F** fits everything in the view.
+- **The panel on the right**:
+  - **The design tree**, with everything in the design.
+  - **The selected thing's properties**, where you change it.
+  - **The problems list**: things that collide or don't fit. Click a problem
+    to select what it's about.
+- **The status bar** at the bottom says whether the printable files are up
+  to date. **Log** shows every step of a build.
+- **Help > Editor help (F1)** is a short guide to all of this, always to
+  hand.
+
+Clicking something selects it, and right-clicking a surface adds things to
+it.
+
+## Your first thing: a small box
+
+A box with a lid is the place to start. You'll make one, put a Raspberry Pi
+Pico in it, write on the lid and print it.
+
+### Make the box
+
+1. **File > New** starts a design with one empty case, `thing1`.
+2. Click **thing1** in the design tree (or in the view) to select it. Its
+   properties are in the panel on the right.
+3. Choose a **Style**:
+   - **MusicBox**: rounded upright corners.
+   - **Square**.
+   - **Rounded** or **Bevelled**: every outside edge shaped by **Edge**.
+4. Tick **Size set by hand** and type the size you want inside the box.
+   Leave it unticked and the box grows to fit whatever you put in it.
+5. Set the **height**, the walls' thickness and the lid's skirt as you like.
+
+![A new case and its properties](docs/images/box-properties.png)
+
+### Put something in it
+
+1. **Right-click the floor** of the box and choose a device: for example
+   **Pico** under processors. It goes on the inside of the surface you
+   clicked. Turn off **Lids** to reach inside the case.
+2. **Drag it** to slide it across the floor. The arrow keys nudge it 1mm
+   (10mm with Shift), and **R** rotates it.
+3. **Right-click it** to stick it to a side of the case. It then stays
+   against that wall as the box changes, which suits a USB socket that
+   needs to come out through the wall.
+4. **Click it** to see its properties:
+   - its margins;
+   - whether it's inside or outside;
+   - its **openings** (connector cuts): the holes cut through the case for
+     its connectors, each switched on or off.
+
+The box grows to fit, and the problems list warns you if anything collides.
+The example `designs/pico_box.json` is a box like this: open it with
+**File > Open**.
+
+![Adding a device](docs/images/box-add-device.png)
+
+![A device's properties](docs/images/box-device-properties.png)
+
+### Work with box properties
+![Changing box properties](/docs/images/changing-box-properties.png)
+
+You can change the style of your box and how it is made. Here are a few box properties to play with. Click the box in the design tree to access these. 
+
+1. **Box style** The default box style is **Music Box** which has rounded sides and a flat bottom which prints well. You can change this option to select different box styles. Note that if you select styles with rounded or bevelled corners you may find the box expands to make room for the curved corners. 
+2. **Lid fitting** A new box always has a bolted on lid. The designer puts holes in the lid and then puts nut holders on the inside of the base. You can use M3 bolts to hold the lid on. If you want to use a clip on lid you can select **Snap fit** as the lid fitting. 
+3. **Bolted Panels** The default box is printed all in one. If you select **Bolted-together panels** the box is created as panels which are bolted together using M3 bolts. 
+4. **Fit Height** You can set the box height yourself, or you can ask the thingmaker to set the height of the box to match the elements in it. If we select this the box we are editing will be the same height as the PICO. 
+
+   ![Fit height to what's in it](docs/images/fix-box-height.png)
+
+5. **Thickness** You can set the thickness of the box sides and top and bottom. Note that if you make the sides too thin the overlap between the lid and the base may not print correctly. 
+
+### Write on it
+
+Click the lid's top surface to select it. Under **Decoration**, tick
+**Text** and type what it should say. Then choose its font, size, angle and
+position on the face. The text is cut into the lid, and with **Inlay** on
+(the default) it's printed in another colour, set into its pocket. See
+[Making pictures](#making-pictures) for the colours.
+
+![Text on the lid](docs/images/box-text.png)
+
+
+
+### Build and print it
+
+The view shows the real parts, rebuilt a moment after every change.
+**Print parts** lays them out the way up they'll print. When it looks right:
+
+1. **Save** (Ctrl+S). Designs go in `designs/`.
+2. **Build (F5)**. It writes `output/<design>/`:
+   - `print/`, each part as an STL file, the way up to print it;
+   - `print/<design>.3mf`, a Bambu Studio project with each part on a plate
+     of its own and its inlays in place, in their filaments.
+3. Open the `.3mf` in Bambu Studio, or slice the STL files in any slicer,
+   and print.
+
+![Print parts](docs/images/box-print-parts.png)
+
+## Making pictures
+
+thingmaker turns a picture into shapes cut into a face, each colour inlaid
+in a filament of its own. A picture can go on any face of a box, in a
+picture frame, or across a big tiled artwork.
+
+### A picture on a box
+
+Select a face (the lid's top, say). Under **Decoration**, tick **Picture**,
+then **Browse...** for a picture file. **Upload from this computer...**
+copies one into your folder's `images/`. Then choose how it's made, with
+**Style**:
+
+- **outline**: its dark (or light) parts, in one colour.
+- **fill**: patches of a few colours, like a poster. This is usually the
+  best choice for a photo or a painting.
+- **blocks**, **mosaic**, **dots** and **lines**: a grid of cells in a few
+  colours.
+- **vector**: the lines in it, drawn in their colours.
+- **pattern**: the picture made small and repeated all over the face.
+
+**Colours** says how many colours it's reduced to. **Zoom**, **Angle**,
+**Across** and **Up** place it on the face. Turn off **Built model** to see
+the picture drawn on the face, to place it by eye. Turn it on to see the
+inlays that will be printed.
+
+![A picture on a face](docs/images/picture-on-a-face.png)
+
+### Printing your designs
+
+**Save** (Ctrl+S), then **Build (F5)**. The files are written into your
+thingmaker folder, in `output/<design>/print/`:
+
+- **`<design>.3mf`**: a Bambu Studio project, ready to slice. Each part is
+  on a plate of its own, with its inlays already in place and set to their
+  filaments. This is the file to open.
+- **`<case>.base.stl`** and **`<case>.lid.stl`**: the box's parts, the way
+  up to print them, for any other slicer.
+- **`<case>.lid.deco.top.image1.stl`**, **`image2`** and so on: the
+  picture's inlays, one file for each colour (text is `...text.stl`). In
+  another slicer, load them with their part as one object and give each a
+  filament.
+
+Each Build replaces these files. If you change the project in Bambu Studio,
+save it under another name.
+
+What you can choose for the colours:
+
+- **Printer** and **Palette**, in the design's own properties (click the
+  design at the top of the tree). These say how many filaments there are
+  and which colours they are. Filament 1 is the box's colour, and the
+  picture is printed in the nearest of the others. See
+  [Filaments, palettes and your printer](#filaments-palettes-and-your-printer).
+- **Colours**, also in the design's properties: **Inlays** (each colour a
+  part of its own, set into a pocket) or **Painted** (one piece, its
+  colours painted on its surface). See
+  [Inlaid or painted colours](#inlaid-or-painted-colours).
+- **Colours** on the picture: how many colours it's reduced to. It can't
+  have more than the palette gives.
+- **filament** on the picture or text: picks the filaments by hand, one
+  number for each colour (for example `2 3 4`).
+- **Poster**: chooses exactly which colour each part of the picture
+  becomes, and which filament prints it. See
+  [Choosing the colours: the poster maker](#choosing-the-colours-the-poster-maker).
+- **Depth** and **Clearance**: how deep the picture is cut, and how much
+  smaller each inlay is than its pocket, so it prints flush. They start at
+  1mm and 0.05mm.
+- **Inlay** off: the picture or text is cut into the face but not filled,
+  for a printer with one filament.
+
+In Bambu Studio, check that each filament matches the spool in the
+printer's AMS before you send the print. With the design's palette read
+from the printer (**From a 3MF...**), they already will.
+![The built box in Bambu Studio](docs/images/box-in-bambu-studio.png) 
+
+### A picture frame
+
+**Add thing** and choose the style **Frame**, or open the example
+`designs/picture_frame.json`. A frame lies on its back with its picture
+facing up, and its **Type** says how it's made:
+
+- **full**: a frame, a back and turn buttons.
+- **simple**: a frame that the picture's plate snaps into, with a hook hole.
+- **tiled**: no frame, for a picture bigger than the printer's bed (see
+  below).
+
+Set **Picture width** and **Picture height**, or press **Match the
+picture's shape** to fit the picture file's proportions. To hang it, add a
+**Keyhole hanger** to its back. A simple frame has a hook hole already.
+
+![A picture frame](docs/images/picture-frame.png) 
+
+### Choosing the colours: the poster maker
+
+For full control of the colours, make a **poster**. Choose **File > Poster
+maker...**, or **New...** beside a picture's **Poster**. The poster maker
+opens over the editor:
+
+1. **Click the picture** to start a colour from what's there. Everything
+   within its **Range** becomes that colour, all over the picture.
+   Shift+click adds another sample to the same colour, so that two shades
+   of green become one.
+2. Choose the **Printer's filaments**: a palette, or **From a 3MF...** to
+   read them from a Bambu Studio project. Each colour then shows as the
+   filament nearest it, so you see the picture as it will print.
+3. **Print as** replaces a colour with another filament or any colour,
+   however unlike it. This is how you make a solarised picture.
+4. **Save poster**, then **Done**. The picture is coloured by the poster
+   whenever it's built, and one poster can colour any number of pictures.
+
+![The poster maker](docs/images/poster-maker.png)
+
+There's more in [Posters and the poster maker](#posters-and-the-poster-maker).
+
+### Filaments, palettes and your printer
+
+Click the design at the top of the tree for its own properties:
+
+- **Printer**: a Bambu Lab **P1S** (four filaments, a 256 x 256mm bed) or
+  **H3C** (eight filaments, 330 x 320mm). The Bambu Studio project is set up
+  for it.
+- **Palette**: the filaments the design is printed in, slot 1 first. Slot 1
+  is the case's own colour, and pictures and text are printed in the nearest
+  of the others. Palettes are kept in your folder's `palettes/`.
+- **From a 3MF...** makes a palette from what's loaded in your printer. In
+  Bambu Studio, sync the filaments with the printer and save the project,
+  then choose that `.3mf`. **Make default** makes a palette the one new
+  designs start with.
+- A text's or picture's **filament** setting picks a slot by hand: one
+  number for each of a picture's colours (for example `2 3 4`).
+
+![Printer and palette](docs/images/filaments-palette.png)
+
+
+### Inlaid or painted colours
+
+The design's **Colours** setting says how the Bambu Studio project colours
+its text and pictures:
+
+- **Inlays** (the default): each colour is a part of its own, set into a
+  pocket cut into the case. It's crisp and predictable, and the inlays show
+  in the slicer as separate parts.
+- **Painted**: each part is one piece, with its text and pictures painted on
+  its surface, as Bambu Studio's own colour painting does. You can recolour
+  or repaint them in Bambu Studio, and the slicer decides how deep each
+  colour goes.
+
+Either way, the colours go to the filaments your palette says. There's more
+in [Building: the files, filaments and colours](#building-the-files-filaments-and-colours).
+![Inlaid and painted colours](docs/images/colours-inlaid-painted.png)
+
+### Bigger pictures: tiled artworks
+
+A frame of **Type** **tiled** prints its picture in tiles: set **Tiles
+across** and **Tiles down**. The tiles bolt together behind the picture,
+with M3 bolts and nuts, so nothing shows on the front. Each top tile has a
+keyhole to hang it by. The panel shows each tile's size beside the
+printer's bed size. The example `designs/tiled_artwork.json` is a small one,
+for trying the fit before you print a big one. See [Tiled
+artworks](#tiled-artworks).
+
+![A tiled artwork](docs/images/tiled-artwork.png)
+
+## A cyberdeck: two cases and a hinge
+
+Now for something bigger: a cyberdeck, a small computer with a keyboard in
+its base and a screen in a lid that folds up. Open the example
+`designs/cyberdeck_keyboard.json` to see one finished:
+
+- **two cases**: `main` holds a Raspberry Pi 4, a UPS and a keyboard, and
+  `screen` holds an LCD panel;
+- **a hinge** joining them along their back edges.
+
+![The cyberdeck](docs/images/cyberdeck-open.png)
+
+### Explore it
+
+- **Untick Lids** to see inside the cases, and untick items in the design
+  tree to hide them.
+- **Click the hinge** in the tree. Its properties set:
+  - its **Open angle**, which only changes how the design is shown;
+  - its knuckles and how they're spaced;
+  - its margins and clearances.
+- **Click the Pi** to see its openings: the cuts through the walls for its
+  USB, Ethernet and HDMI sockets. Switch one off and the hole goes.
+- **Look at the problems list.** An empty list means everything fits.
+
+### Make your own
+
+1. Start with one case, and put the base's devices in it: a processor, a
+   battery or UPS, and a keyboard.
+2. **Add thing** to make a second case, for the screen. Cases share their
+   width and depth unless one is sized by hand, so the two halves match.
+3. **Add hinge**: choose the **Fixed case** (the base), the **Hinged case**
+   (the screen), the **Edge** they're joined along, and an **Open angle**.
+   The hinged case is placed by the hinge, so it moves with it.
+4. **Right-click the screen case's lid** and add a display. Its viewing
+   window is cut through the lid for you.
+5. For anything thingmaker doesn't have built in, use a **subassembly**,
+   made from STL files: **File > New subassembly...** (see
+   [Subassemblies](#subassemblies)). The example's keyboard is one.
+6. Check the problems list, **Build**, and print the parts: each case's
+   base and lid, and any parts of their own its devices make.
+![Adding a hinge](docs/images/cyberdeck-add-hinge.png)
+![A hinge's properties](docs/images/cyberdeck-hinge-properties.png)
+
+
+From here, the rest of this page is the full reference: every setting, what
+a design file holds, and how to run thingmaker on your own computer.
+
+<!-- tutorial:end -->
+
+## Your thingmaker folder
+
+The first time, thingmaker asks you to choose your thingmaker
+folder, laid out as `designs/`,
+`subassemblies/`, `images/`, `fonts/` and `output/`. Your thingmaker
+repository is just right; choose an empty folder and it's set up with the
+examples. The browser asks to let the site see and change the files in that
+folder (and nothing else); it's remembered, and Chrome and Edge can be told
+to allow it on every visit. **File > Change folder...** picks another one.
+Designs, built STLs and templates are ordinary files in that folder, so the
+Node version can work on the same ones.
+
+- **Fonts** are the ones in the folder's `fonts/` (a web page can't read
+  the system's fonts folder) and the free ones the site comes with (see Fonts, under [The Node version](#the-node-version)).
+  To engrave with the very fonts this computer has, **File >
+  Fonts...** copies this computer's into `fonts/`: Chrome and Edge ask to
+  let the site see the installed fonts, then copy the ones you tick, named
+  as Windows names their files (`arial.ttf`, `arialbd.ttf`), as design
+  files name them. Fonts that are added are used once thingmaker starts
+  again (it offers to).
+- **Pictures** are found and named as in the other versions (see "Picture
+  paths" below), in the folder.
+- **Pictures on the faces.** With **Built model** off, each face's picture
+  is drawn on the face itself, where the build puts it (its zoom, angle and
+  position, clipped to the face; not a pattern's tiles), so you can place it
+  by eye; with it on, you see the inlays that will be printed.
+- **Bringing things in from elsewhere:** the site can only see its folder,
+  so anything from elsewhere on the computer is copied into it, and named
+  where it's been copied to, so it's found from then on (and on any
+  computer, in any version):
+  - **File > Import design...** picks a design file from anywhere. It lists
+    the pictures and subassemblies the design uses that aren't in the
+    folder: choose each picture, and each subassembly's folder, from
+    wherever they are. The design goes in `designs/` (not over one of the
+    same name: it's `name_2.json`), its pictures in `images/`, its
+    subassemblies in `subassemblies/<name>/`, and the design names the
+    copies (`images/x.png`). Then it opens.
+  - **File > Import subassembly...** copies in a subassembly's folder - or
+    every subassembly in a folder of them, someone's `subassemblies/` say.
+    One that's there already, the same, is left be; a different one of the
+    same name is replaced only if you say so.
+  - A picture's **Browse...** and the STL fields of **New subassembly**
+    take files from anywhere, with **Upload from this computer...**:
+    pictures go in `images/`, STLs into the subassembly's folder when it's
+    saved. The same picture brought in twice is kept once.
+
+  Picking a folder to bring in from asks the browser only to *read* it,
+  once; the site can't change it, or see it again.
+- **Recovery:** see [Getting work back](#getting-work-back), below. It's kept in
+  this browser, for each address the site is served from.
+- **Security:** the site can read and change everything in the folder you
+  give it, so give it just your thingmaker folder, keep that in git, and
+  publish the site from a place only you can change. All the site's pages
+  share the browser's permission: on GitHub Pages every repository under
+  `you.github.io` is the same site, so a custom domain (or an account of its
+  own) keeps thingmaker's apart from anything else you publish there.
+- **Speed:** builds run on one processor core, as in the Node version.
+
+### Getting work back
+
+The design is saved in the browser a moment after
+every change, so if the tab is closed or the browser crashes with changes
+unsaved, they're offered back next time. Every Save also keeps a copy:
+**File > Earlier versions...** goes back to one (as unsaved changes, so
+undo returns to what was there). The last 50 saves of each design are
+kept. This is a safety net beside the design files, not instead of them -
+it lives in this browser only. Keeping your designs folder in git is the
+best backup of all.
+
+## The editor in detail
 
 The toolbar has the File menu (New, Open, Save, Save As, Open STL files, New
 and Edit subassembly), Undo and Redo, Add thing (a case) / hinge / device /
@@ -100,14 +486,8 @@ Help menu: **Editor help (F1)**, a pop-up guide to all this
 - **Print parts** shows the printable parts side by side - this design's,
   or any STL file or folder chosen with **File > Open STL files**, reloaded
   when the files change.
-- **Getting work back:** the design is saved in the browser a moment after
-  every change, so if the tab is closed or the browser crashes with changes
-  unsaved, they're offered back next time. Every Save also keeps a copy:
-  **File > Earlier versions...** goes back to one (as unsaved changes, so
-  undo returns to what was there). The last 50 saves of each design are
-  kept. This is a safety net beside the design files, not instead of them -
-  it lives in this browser only. Keeping your designs folder in git is the
-  best backup of all.
+
+## Building: the files, filaments and colours
 
 Build output goes to `output/<design file name>/` (named after the design until it's saved):
 
@@ -177,201 +557,61 @@ Build output goes to `output/<design file name>/` (named after the design until 
 - `design.json` is the design as built; `manifest.json` records each part's
   solid count, volume and validity, and the hinge check.
 
-## The web version
+## Posters and the poster maker
 
-The same editor, as a static site with no server: everything - the design
-model, the geometry kernel, the live model and Build - runs in the browser,
-in Web Workers. It needs **Chrome or Edge** (desktop, including Chromium on
-a Raspberry Pi), which let a page work in a folder on the computer.
+A picture decoration's **Poster**
+(`poster` in the file; a stamp's too) names a poster in the folder's
+`posters/` (NAME.json): settings that pick out the picture's colours
+before it's made into a fill, pattern or the rest - it stays the picture
+it was, and is coloured by the poster each time it's built, so one poster
+can colour any number of pictures, and changing it changes them all
+(`lib/poster.js`). Fill, pattern and vector are then in exactly the
+poster's colours, whatever **Colours** says. Fill suits a poster best
+(its patches print as the poster's flat colours); choosing a poster for
+an `outline` picture, which has no colours, makes it a fill. Posters are made in the
+poster maker (File > Poster maker..., or **New...** / **Edit...** beside
+a picture's Poster). It opens over the editor, in the same tab, and goes
+when you press **Done**, letting go of the picture and everything worked
+out from it (it keeps a big photo no more than 1600 pixels across, too);
+the Node version builds designs with posters but hasn't the poster maker. Click
+the picture to start a colour from what's there: every pixel within its
+**Range** (how different it can look, in CIELAB) of the colour clicked
+becomes that colour, all over the picture - one click on a daisy's middle
+picks out every daisy's middle. Shift+click adds another sample to the
+selected colour, so two or three shades of green become one; a colour's
+**Resample** turns the pointer into an eyedropper, and the next click
+takes its sample again from there (Esc stops it). **Undo** and **Redo**
+(Ctrl+Z, Ctrl+Y) step back and forward through the changes. Pixels in no
+colour's range go to the nearest colour, or to the one **Everything
+else** names. **Soften** blurs the picture before matching (so speckled
+areas come out as one), **Smooth edges** tidies the outlines, and
+**Smallest patch** merges specks too small to print into what's round
+them. Each colour is printed in its pixels' average colour, unless
+**Print as** replaces it: with a filament in one click, or (**Other...**)
+with another of the picture's colours or any colour at all, however unlike
+it - dark for light, say, for a solarised picture. **Auto** puts one back,
+and **All automatic** all of them.
 
-### Deploying it
-
-The site is built from this repository into `site/`, which isn't kept in
-git - build it wherever you clone the repository. Building needs Node.js 18
-or later (the GitHub Pages build uses 22); running it needs only a static web
-server and the browser.
-
-```
-npm ci                    # once, after cloning (or when package.json changes)
-npm run build:static      # builds it into site/ (about 27 MB)
-npm run serve:static      # serves site/ at http://localhost:8600/ - Ctrl+C stops it
-```
-
-Build again after changing the code or the examples; the browser picks up
-the new version when the page is reloaded.
-
-**Browsers only let a page work in a folder if the page is secure:** served
-over `https://`, or from `localhost` on the same computer. A page from
-another computer on your network over plain `http://`
-(`http://192.168.1.20:8600`, say) can't open folders - thingmaker says so
-when it starts. So serve the site on the computer that's using it, or over
-https.
-
-**On this computer:** `npm run serve:static` and open
-http://localhost:8600/ in Chrome or Edge. (It only answers this computer.
-`node tools/serve-static.mjs --port 9000` picks another port.) VS Code's
-Live Server (Go Live) works too: open `site/index.html` and Go Live. It
-reloads the page whenever a file in the workspace changes, so if your
-thingmaker folder is inside the workspace, set
-`"liveServer.settings.ignoreFiles"` to leave out `designs/**`, `output/**`
-and the rest, or every Save and Build reloads the page.
-
-**On a Raspberry Pi (4 or 5, Raspberry Pi OS desktop):**
-
-```
-sudo apt install nodejs npm      # or Node 20 from nodesource.com, if apt's is older than 18
-git clone <this repository> thingmaker_web
-cd thingmaker_web
-npm ci
-npm run build:static
-npm run serve:static
-```
-
-Then open http://localhost:8600/ in Chromium, and choose the cloned
-repository as thingmaker's folder - it has `designs/`, `subassemblies/`,
-`images/` and `fonts/` already, and builds go to `output/`, which git
-ignores. (Without Node on the Pi: build on another computer, copy `site/`
-across, and serve it with `python3 -m http.server 8600` in that folder.)
-
-**For testing from another computer on your network**, without https: on
-the computer with the browser, open
-`chrome://flags/#unsafely-treat-insecure-origin-as-secure` (`edge://flags/...`
-in Edge), add the site's address (`http://192.168.1.20:8600`), enable it and
-relaunch the browser. That address is then treated as secure. (The server
-has to answer the network for this: `python3 -m http.server 8600` in
-`site/` does, `npm run serve:static` doesn't.) Use this for testing only.
-
-**On GitHub Pages**, over https, for any computer:
-
-1. Push this repository to GitHub.
-2. In the repository's **Settings > Pages**, set **Source** to **GitHub
-   Actions**.
-3. Every push to `main` then runs `.github/workflows/pages.yml`: it
-   installs, runs the tests, builds `site/` and publishes it. (**Actions >
-   Publish the web version > Run workflow** runs it by hand.) The
-   repository's **Actions** tab shows how it went; a failing test stops
-   it publishing.
-4. The site is at `https://<you>.github.io/<repository>/` (the Pages
-   settings show the address).
-
-Pages sites are public even when the repository is private (unless your
-GitHub plan has private Pages), but there's nothing private in the site -
-your designs stay in your folder, on your computer.
-
-**On any other web server:** copy the contents of `site/` there. It must be
-served over https, and `.wasm` files must be served as `application/wasm`
-(most servers do). It needs no special headers and no server code, and
-works from a sub-folder (`https://example.com/thingmaker/`).
-
-Each address the site is served from (localhost:8600, Live Server's port,
-GitHub Pages) is a separate site to the browser: it asks for the folder
-again, and keeps its own autosaves and earlier versions.
-
-**Its folder:** the first time, it asks you to choose your thingmaker
-folder, laid out as `designs/`,
-`subassemblies/`, `images/`, `fonts/` and `output/`. Your thingmaker
-repository is just right; choose an empty folder and it's set up with the
-examples. The browser asks to let the site see and change the files in that
-folder (and nothing else); it's remembered, and Chrome and Edge can be told
-to allow it on every visit. **File > Change folder...** picks another one.
-Designs, built STLs and templates are ordinary files in that folder, so the
-Node version can work on the same ones.
-
-- **Fonts** are the ones in the folder's `fonts/` (a web page can't read
-  the system's fonts folder) and the free ones the site comes with (below).
-  To engrave with the very fonts this computer has, **File >
-  Fonts...** copies this computer's into `fonts/`: Chrome and Edge ask to
-  let the site see the installed fonts, then copy the ones you tick, named
-  as Windows names their files (`arial.ttf`, `arialbd.ttf`), as design
-  files name them. Fonts that are added are used once thingmaker starts
-  again (it offers to).
-- **Pictures** are found and named as in the other versions (see "Picture
-  paths" below), in the folder.
-- **Pictures on the faces.** With **Built model** off, each face's picture
-  is drawn on the face itself, where the build puts it (its zoom, angle and
-  position, clipped to the face; not a pattern's tiles), so you can place it
-  by eye; with it on, you see the inlays that will be printed.
-- **Posters and the poster maker.** A picture decoration's **Poster**
-  (`poster` in the file; a stamp's too) names a poster in the folder's
-  `posters/` (NAME.json): settings that pick out the picture's colours
-  before it's made into a fill, pattern or the rest - it stays the picture
-  it was, and is coloured by the poster each time it's built, so one poster
-  can colour any number of pictures, and changing it changes them all
-  (`lib/poster.js`). Fill, pattern and vector are then in exactly the
-  poster's colours, whatever **Colours** says. Fill suits a poster best
-  (its patches print as the poster's flat colours); choosing a poster for
-  an `outline` picture, which has no colours, makes it a fill. Posters are made in the
-  poster maker (File > Poster maker..., or **New...** / **Edit...** beside
-  a picture's Poster; it's at `postermaker/` on the site, and the Node
-  version builds designs with posters but hasn't the poster maker). Click
-  the picture to start a colour from what's there: every pixel within its
-  **Range** (how different it can look, in CIELAB) of the colour clicked
-  becomes that colour, all over the picture - one click on a daisy's middle
-  picks out every daisy's middle. Shift+click adds another sample to the
-  selected colour, so two or three shades of green become one; a colour's
-  **Resample** turns the pointer into an eyedropper, and the next click
-  takes its sample again from there (Esc stops it). **Undo** and **Redo**
-  (Ctrl+Z, Ctrl+Y) step back and forward through the changes. Pixels in no
-  colour's range go to the nearest colour, or to the one **Everything
-  else** names. **Soften** blurs the picture before matching (so speckled
-  areas come out as one), **Smooth edges** tidies the outlines, and
-  **Smallest patch** merges specks too small to print into what's round
-  them. Each colour is printed in its pixels' average colour, unless
-  **Print as** replaces it: with a filament in one click, or (**Other...**)
-  with another of the picture's colours or any colour at all, however unlike
-  it - dark for light, say, for a solarised picture. **Auto** puts one back,
-  and **All automatic** all of them.
-  **Printer's filaments** shows the poster as the printer will print it:
-  choose a palette, or **From a 3MF...** to read the filaments a Bambu
-  Studio project is set up with (sync them with the printer there, then
-  save the project) and keep them as a palette. Each colour picked is then
-  printed in the filament that looks nearest it, and its row says which,
-  and how good a match it is; **Print as** chooses another (a replacement
-  that's no filament's colour is printed in the filament nearest *it*), and click
-  a filament to leave it out (it's not for this job, say). Colours matched
-  to the same filament print as one. The picture then prints in exactly those
-  filaments, whatever its own palette, Match and mapping say (though a colour
-  can still be left out). A poster keeps a copy of its filaments;
-  a new one starts with the palette of the design it was opened from (as
-  many as its printer has slots for), or the last one used. If a design
-  using the poster hasn't got the filaments it was matched to, the editor
-  offers it the poster's. **Open picture...**
-  tries the poster on another picture; **Open poster...** changes another
-  poster, or starts a new one; **Save poster** (Ctrl+S) and **Save as...**
-  keep it in `posters/`. Opened from a picture's Poster, saving it makes it
-  that picture's poster straight away, and **Back to thingmaker** (saving
-  it first, if you like) closes the poster maker's tab.
-- **Bringing things in from elsewhere:** the site can only see its folder,
-  so anything from elsewhere on the computer is copied into it, and named
-  where it's been copied to, so it's found from then on (and on any
-  computer, in any version):
-  - **File > Import design...** picks a design file from anywhere. It lists
-    the pictures and subassemblies the design uses that aren't in the
-    folder: choose each picture, and each subassembly's folder, from
-    wherever they are. The design goes in `designs/` (not over one of the
-    same name: it's `name_2.json`), its pictures in `images/`, its
-    subassemblies in `subassemblies/<name>/`, and the design names the
-    copies (`images/x.png`). Then it opens.
-  - **File > Import subassembly...** copies in a subassembly's folder - or
-    every subassembly in a folder of them, someone's `subassemblies/` say.
-    One that's there already, the same, is left be; a different one of the
-    same name is replaced only if you say so.
-  - A picture's **Browse...** and the STL fields of **New subassembly**
-    take files from anywhere, with **Upload from this computer...**:
-    pictures go in `images/`, STLs into the subassembly's folder when it's
-    saved. The same picture brought in twice is kept once.
-
-  Picking a folder to bring in from asks the browser only to *read* it,
-  once; the site can't change it, or see it again.
-- **Recovery** is as in the Node version (autosave and earlier versions),
-  in this browser.
-- **Security:** the site can read and change everything in the folder you
-  give it, so give it just your thingmaker folder, keep that in git, and
-  publish the site from a place only you can change. All the site's pages
-  share the browser's permission: on GitHub Pages every repository under
-  `you.github.io` is the same site, so a custom domain (or an account of its
-  own) keeps thingmaker's apart from anything else you publish there.
-- **Speed:** builds run on one processor core, as in the Node version.
+**Printer's filaments** shows the poster as the printer will print it:
+choose a palette, or **From a 3MF...** to read the filaments a Bambu
+Studio project is set up with (sync them with the printer there, then
+save the project) and keep them as a palette. Each colour picked is then
+printed in the filament that looks nearest it, and its row says which,
+and how good a match it is; **Print as** chooses another (a replacement
+that's no filament's colour is printed in the filament nearest *it*), and click
+a filament to leave it out (it's not for this job, say). Colours matched
+to the same filament print as one. The picture then prints in exactly those
+filaments, whatever its own palette, Match and mapping say (though a colour
+can still be left out). A poster keeps a copy of its filaments;
+a new one starts with the palette of the design it was opened from (as
+many as its printer has slots for), or the last one used. If a design
+using the poster hasn't got the filaments it was matched to, the editor
+offers it the poster's. **Open picture...**
+tries the poster on another picture; **Open poster...** changes another
+poster, or starts a new one; **Save poster** (Ctrl+S) and **Save as...**
+keep it in `posters/`. Opened from a picture's Poster, saving it makes it
+that picture's poster straight away, and **Done** (saving it first, if
+you like) goes back to the design.
 
 ## What a design holds
 
@@ -723,12 +963,8 @@ that touched along an edge would share it between four faces, which slicers
 report as faces the wrong way round. `clearance` leaves more room than
 that: the inlay's made that much smaller all round in its pocket (the
 pocket's the same), for the filament spreading as it's printed, which can
-leave an inlay standing proud of the surface. **Help > Inlay test print...**
-makes a design to find the depth and clearance that print flush: a box
-whose walls are covered in inlaid samples, each wall one depth (0.4, 0.6,
-0.8 and 1mm) and along each the samples with 0, 0.05, 0.1, 0.15 and 0.2mm
-clearance, each labelled. Text and pictures are cut 1mm deep with 0.05mm
-clearance unless set otherwise, the best of the test print. `dither: yes` dithers a
+leave an inlay standing proud of the surface. Text and pictures are cut 1mm
+deep with 0.05mm clearance unless set otherwise. `dither: yes` dithers a
 blocks, mosaic, dots or lines picture between its colours
 (Floyd-Steinberg), for the shades between them. Text and pictures on the
 top read the right way up from the front of the case, as on the walls.
@@ -877,6 +1113,32 @@ halfway along (`frame_hook: false` to leave it out); it needs the frame at
 least 12mm wide and 5.1mm deep. A simple frame has no back, so nothing can
 go on its bottom.
 
+### Tiled artworks
+
+A **tiled** frame (`frame_type: "tiled"`) is a picture too big for the
+printer's bed: no frame, just the picture's plate, printed face down in
+tiles (`tiles_across` by `tiles_down`, 2 x 2 for a new one; the parts are
+`<case>.tile_<row>_<column>`, the top row first) that bolt together behind
+it, so nothing shows on the front:
+
+- each tile has a rim, 2mm thick, round its back edges, the case's height
+  deep (at least 10mm; 15mm for a new frame);
+- across each seam between two tiles are blocks, half on each tile, an M3
+  bolt (M3 x 20) through both halves into an M3 nut in a socket in the far
+  half - at least two along each tile's edge, no more than 100mm apart and
+  kept clear of where the seams cross;
+- each top tile has a hanger on its top rim: a keyhole, as a simple frame's
+  hook hole, for a screw or nail (`frame_hook: false` to leave them out).
+
+The picture fills the whole plate (there's no frame over its edges), and
+it's cut into the tiles with the plate, each tile's inlays printed with it
+on a plate of its own, in the same filaments. The tiles are cut 0.1mm apart,
+so they fit. The design says if they're too big for its printer's bed (the
+P1S's is 256 x 256mm, the H3C's 330 x 320mm), too small for the blocks, or
+too shallow for the bolts. Nothing else can go on a tiled artwork. The
+example `designs/tiled_artwork.json` is a small one (four tiles 100 x 75mm)
+for trying the fit before printing a big one.
+
 ### Device templates
 
 A template is a 0.5mm plate for checking a device's fixings and openings
@@ -893,69 +1155,35 @@ mounting it on **top** of a surface or **underneath** one. Make one with
 uploaded from the browser's computer); it's saved as
 `subassemblies/<Name>/` with a `subassembly.json`.
 
-### Devices from boxmaker
+### Devices described as data
 
-Devices can also be described as data - a board, the pillars it stands on,
-what it cuts through the surface it's on, and the openings its connectors
-need in the case - in `lib/library/`, one file each, listed in
-`lib/library.js` (which says what a definition holds). They're ported from
-boxmaker, an older FreeCAD macro whose devices place themselves on a case's
-base with `placeComponent()`:
+Most of the devices in the **Add device** menu are described as data - a
+board, the pillars it stands on, what it cuts through the surface it's on,
+and the openings its connectors need in the case - in `lib/library/`, one
+file each, listed in `DEFINITIONS` in `lib/library.js` (which says what a
+definition holds). To add one, write a file like the others: its name and
+description, board size and thickness, what stands on it (for the preview
+and the collision checks), its pillars, its openings and its connectors,
+then add it to `DEFINITIONS`. `npm test` builds every definition into a
+case.
 
-1. **Record** what boxmaker's devices do. FreeCAD isn't needed: the script
-   stands in for it, records every shape each device adds to or cuts from
-   the case, and writes them all to one file:
-
-   ```
-   python tools/boxmaker/extract.py PATH/TO/boxmaker.py boxmaker-devices.json
-   ```
-
-2. **Draft** a device from its record:
-
-   ```
-   node tools/boxmaker/draft.mjs boxmaker-devices.json PICO --type Pico
-   ```
-
-   This writes `lib/library/pico.js` with the board, its pillars and the
-   openings it cuts through the surface it's on, and keeps the record in
-   `tools/boxmaker/records/`. Its notes list the classes that go with it in
-   boxmaker:
-   - lid placeholders (they only keep a space in the lid's grid) are left
-     out;
-   - landscape copies are left out, as a placement can be turned;
-   - cutout devices - a hole in the lid above a sensor, say - become the
-     device's own connectors (`up`), or openings if it's mounted on the lid
-     itself.
-
-   The notes also list anything the draft didn't understand.
-3. **Finish it by hand.** Give it its name and description, board thickness
-   and what stands on it (for the preview and the collision checks). Add its
-   **connectors**: boxmaker cut these into the walls by hand in its box
-   functions (`PICOBox` cuts the Pico's USB hole), which the notes name.
-   Then add it to `DEFINITIONS` in `lib/library.js`.
-4. **Check it:** `npm test` builds every definition into a case and checks
-   that its pillars and openings are still boxmaker's.
-
-Where boxmaker's own code doesn't do what it means to - a hole it makes but
-never cuts, say - a definition can put it right: an opening marked
-`byHand` (saying why) is left out when the tests compare it with boxmaker.
 A definition can have settings of its own (`params`, shown in the device's
 panel), and an opening can be there only for one of them (`when`): the small
 speaker's **Grille** is rings of holes or, set to `open`, one big hole just
-inside its rim. Each file's notes say what was done by hand, and which sizes are estimates
-to check against the real board.
+inside its rim. Each file's notes say which sizes are estimates to check
+against the real board.
 
 So far:
 
-| Category | Devices (boxmaker class) |
+| Category | Devices |
 | --- | --- |
-| Processors | Raspberry Pi Pico (`PICO`), ESP32 DevKit (`DOITESP32`, by hand: boxmaker's own code for it fails), Wemos (`WEMOS`), Arduino Leonardo (`Leonardo`) |
-| Displays | small OLED (`SmallOled`), small OLED with window (`SmallOledHole`), 14-segment display (`Alpha14Seg`), ESP32 2.8" display (ESP32-2432S028R, not boxmaker's: from the maker's drawings), Pimoroni Display HAT Mini on a Pi Zero (`DisplayHATMini`, from Pimoroni's drawing, with printed button caps), Waveshare ESP32-S3 7" touch display (`ESP32_S3_Touch_LCD_7`: its back down through a hole in the lid, its glass lying on the lid, screwed from outside the floor through four pillars into its back plate - the case is made exactly the height for its **Glass thickness**, 2mm to start with, so measure yours; openings for its USB-C sockets and Sensor and I2C headers can be switched on) |
-| Sound | small speaker (`SmallSpeaker`), audio amplifier (`AudioAmplifier`) |
-| Lights | pixel ring with light pipes (`PixelRingLightPipeLid`), 8x8 NeoPixel matrices with light pipes (`NeoPixel8x8LidLightPipe`, `SmallNeoPixel8x8LidLightPipe`) |
-| Buttons and controls | rotary pot (`RotaryPot`), joystick (`Joystick`), push buttons (`MediumButton`, `BigButton` by hand, `HugeButton`) |
-| Sensors | BME280 (`BME280`), CCS811 (`CCS811`), PIR motion sensors (`PIRSensor`, `SmallPIRSensor`), RFID reader (`RFIDSensorLidHole`, by hand) |
-| Power | DC to DC converter (`DCtoDC`) |
+| Processors | Raspberry Pi Pico, ESP32 DevKit, Wemos, Arduino Leonardo |
+| Displays | small OLED, small OLED with window, 14-segment display, ESP32 2.8" display (ESP32-2432S028R), Pimoroni Display HAT Mini on a Pi Zero (with printed button caps), Waveshare ESP32-S3 7" touch display (its back down through a hole in the lid, its glass lying on the lid, screwed from outside the floor through four pillars into its back plate - the case is made exactly the height for its **Glass thickness**, 2mm to start with, so measure yours; openings for its USB-C sockets and Sensor and I2C headers can be switched on) |
+| Sound | small speaker, audio amplifier |
+| Lights | pixel ring with light pipes, 8x8 NeoPixel matrices with light pipes (two sizes) |
+| Buttons and controls | rotary pot, joystick, push buttons (medium, big and huge) |
+| Sensors | BME280, CCS811, PIR motion sensors (two sizes), RFID reader |
+| Power | DC to DC converter |
 
 ## Limitations
 
@@ -964,7 +1192,164 @@ So far:
   while to build. The live model is rebuilt on a worker thread, so the
   editor carries on meanwhile.
 
-## Layout of the code
+## Running thingmaker yourself
+
+Everything above works at [https://www.webthingmaker.com/](https://www.webthingmaker.com/). You can also run thingmaker on your own computer, two ways, sharing all the same code:
+
+- **The web version**: the same static site as webthingmaker.com, served from your own computer (or any web server). Everything runs in the browser - Chrome or Edge - working in a folder on the computer the browser's on.
+- **The Node version**: a server (`node server.js`) holding the design model and the geometry kernel, with designs kept on the server's disk. It works in any browser, and builds from the command line, but hasn't the poster maker.
+
+### The web version on your own computer
+
+The same editor, as a static site with no server: everything - the design
+model, the geometry kernel, the live model and Build - runs in the browser,
+in Web Workers. It needs **Chrome or Edge** (desktop, including Chromium on
+a Raspberry Pi), which let a page work in a folder on the computer.
+webthingmaker.com is this site, built and published as below.
+
+The site is built from this repository into `site/`, which isn't kept in
+git - build it wherever you clone the repository. Building needs Node.js 18
+or later (the GitHub Pages build uses 22); running it needs only a static web
+server and the browser.
+
+```
+npm ci                    # once, after cloning (or when package.json changes)
+npm run build:static      # builds it into site/ (about 27 MB)
+npm run serve:static      # serves site/ at http://localhost:8600/ - Ctrl+C stops it
+```
+
+Build again after changing the code or the examples; the browser picks up
+the new version when the page is reloaded.
+
+**Browsers only let a page work in a folder if the page is secure:** served
+over `https://`, or from `localhost` on the same computer. A page from
+another computer on your network over plain `http://`
+(`http://192.168.1.20:8600`, say) can't open folders - thingmaker says so
+when it starts. So serve the site on the computer that's using it, or over
+https.
+
+**On this computer:** `npm run serve:static` and open
+http://localhost:8600/ in Chrome or Edge. (It only answers this computer.
+`node tools/serve-static.mjs --port 9000` picks another port.) VS Code's
+Live Server (Go Live) works too: open `site/index.html` and Go Live. It
+reloads the page whenever a file in the workspace changes, so if your
+thingmaker folder is inside the workspace, set
+`"liveServer.settings.ignoreFiles"` to leave out `designs/**`, `output/**`
+and the rest, or every Save and Build reloads the page.
+
+**On a Raspberry Pi (4 or 5, Raspberry Pi OS desktop):**
+
+```
+sudo apt install nodejs npm      # or Node 20 from nodesource.com, if apt's is older than 18
+git clone <this repository> thingmaker_web
+cd thingmaker_web
+npm ci
+npm run build:static
+npm run serve:static
+```
+
+Then open http://localhost:8600/ in Chromium, and choose the cloned
+repository as thingmaker's folder - it has `designs/`, `subassemblies/`,
+`images/` and `fonts/` already, and builds go to `output/`, which git
+ignores. (Without Node on the Pi: build on another computer, copy `site/`
+across, and serve it with `python3 -m http.server 8600` in that folder.)
+
+**For testing from another computer on your network**, without https: on
+the computer with the browser, open
+`chrome://flags/#unsafely-treat-insecure-origin-as-secure` (`edge://flags/...`
+in Edge), add the site's address (`http://192.168.1.20:8600`), enable it and
+relaunch the browser. That address is then treated as secure. (The server
+has to answer the network for this: `python3 -m http.server 8600` in
+`site/` does, `npm run serve:static` doesn't.) Use this for testing only.
+
+**On GitHub Pages**, over https, for any computer:
+
+1. Push this repository to GitHub.
+2. In the repository's **Settings > Pages**, set **Source** to **GitHub
+   Actions**.
+3. Every push to `main` then runs `.github/workflows/pages.yml`: it
+   installs, runs the tests, builds `site/` and publishes it. (**Actions >
+   Publish the web version > Run workflow** runs it by hand.) The
+   repository's **Actions** tab shows how it went; a failing test stops
+   it publishing.
+4. The site is at `https://<you>.github.io/<repository>/` (the Pages
+   settings show the address).
+
+Pages sites are public even when the repository is private (unless your
+GitHub plan has private Pages), but there's nothing private in the site -
+your designs stay in your folder, on your computer.
+
+**On any other web server:** copy the contents of `site/` there. It must be
+served over https, and `.wasm` files must be served as `application/wasm`
+(most servers do). It needs no special headers and no server code, and
+works from a sub-folder (`https://example.com/thingmaker/`).
+
+Each address the site is served from (localhost:8600, Live Server's port,
+GitHub Pages) is a separate site to the browser: it asks for the folder
+again, and keeps its own autosaves and earlier versions.
+
+### The Node version
+
+**Setup:** Node.js 18 or later, then `npm install`.
+
+Everything else is JavaScript, or WebAssembly: solids are built with
+[manifold-3d](https://github.com/elalish/manifold), text with opentype.js, and the
+editor draws with three.js.
+
+**Use:**
+
+```
+node server.js designs/mybox.json          # the editor, with a design open (or none, for a new one)
+node server.js output/mybox/print          # just look at some STL files (kept up to date as they change)
+node build.js designs/mybox.json           # build from the command line
+node template.js designs/mybox.json        # device templates (see Device templates)
+npm test                                   # tests
+```
+
+The server prints its address (http://127.0.0.1:8484/ unless that's taken)
+and opens it in your browser; `--no-open` stops that, `--port` picks
+another port. It only listens on this computer unless you give it
+`--host 0.0.0.0` - and then anyone who can reach it can read and write files
+where the editor's file dialogs go, so only do that on a network you trust.
+
+Where things are kept:
+
+- **Designs**: `designs/`, or set `THINGMAKER_DESIGNS`. The Open and Save
+  dialogs browse the server's disk, so a design can be anywhere.
+- **Subassemblies**: `subassemblies/`, or set `THINGMAKER_SUBASSEMBLIES`.
+- **Pictures** for decorations: anywhere on disk, though `images/` is the
+  place for them; the Browse dialog can also upload one from the computer
+  the browser is on into `images/`. See "Picture paths", under Decorations.
+- **Fonts** for engraved text: the ones installed on the computer, and any
+  in `fonts/`. That has the free Liberation Sans, Serif and Mono (SIL Open
+  Font License, `fonts/LICENSE-Liberation.txt`), which stand in for Arial,
+  Times New Roman and Courier New where those aren't installed - on a
+  Raspberry Pi, say, or in the web version. They have the same widths,
+  letter for letter, so text lays out the same, though the letters' shapes
+  differ a little (engraved text's volume is within a couple of percent).
+  Design files still name `arial`, so they're unchanged.
+- **Build output**: `output/<design file name>/` (a design not saved yet: named after the design, as the file it's saved as is).
+
+### The tutorial and the README
+
+The editor's **Help > Tutorial** page is made from this README: everything
+between the `<!-- tutorial:start -->` and `<!-- tutorial:end -->` comments,
+from "Start here" to the cyberdeck. The README is the one place it's
+written, so the page on GitHub and the page in the editor can't drift apart:
+
+- To change the tutorial, edit the README. The Node version makes the page
+  afresh each time it's opened, and `npm run build:static` writes it into
+  the web version as `tutorial.html`, with `docs/images/`.
+- Put pictures in `docs/images/` and link them as
+  `![What it shows](docs/images/name.png)`.
+- A link to a heading in the tutorial stays in the page. A link to a heading
+  further down the README goes to the README on GitHub.
+- A picture not taken yet can stand as a `> 🖼️ *Picture to come: ...*`
+  note with its image line in a comment. The page leaves both out.
+- `npm test` checks that every link in the tutorial has a heading to go to,
+  and that every picture it shows is in `docs/images/`.
+
+### Layout of the code
 
 | File | Role |
 | --- | --- |
@@ -977,14 +1362,14 @@ So far:
 | `lib/design.js` | The JSON model, frames, layout and problems |
 | `lib/edits.js`, `lib/view.js` | The editor's edits, and what the page draws |
 | `lib/devices.js`, `lib/subassemblies.js`, `lib/catalogue.js` | Devices and subassemblies |
-| `lib/library.js`, `lib/library/` | Devices described as data (ported from boxmaker) |
+| `lib/library.js`, `lib/library/` | Devices described as data |
 | `lib/coldshoe.js`, `lib/hanger.js`, `lib/stamp.js` | The cold shoe foot, the keyhole hanger and the stamp |
 | `lib/ledpanels.js` | The devices round a flexible LED panel: the wordsearch faces and the LED arrays |
-| `tools/boxmaker/` | Recording boxmaker's devices and drafting definitions from them |
 | `lib/cases.js`, `lib/hinges.js` | Case and hinge solids |
 | `lib/builder.js`, `lib/worker.js` | Building and checking parts (and the live build's worker thread) |
 | `lib/decoration.js`, `lib/band.js`, `lib/engraving.js`, `lib/imaging.js` | Decorations (and the band round the walls), text and picture outlines |
 | `lib/kernel.js`, `lib/geom.js`, `lib/stl.js`, `lib/meshes.js` | The geometry kernel and maths |
 | `lib/numbers.js` | Rounding, number formats, and the design files' JSON layout |
+| `lib/tutorial.js` | The Help > Tutorial page, made from this README |
 | `tools/build-static.mjs`, `tools/serve-static.mjs` | Build the web version into `site/`, and serve it locally |
 | `test/`, `test/designs/` | The tests, and the designs they use. `designs/` holds the examples everyone sees (the web version copies them into a new folder), so the tests don't depend on what's in it: any of it can go |

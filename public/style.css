@@ -50,7 +50,7 @@ input:focus, select:focus, textarea:focus, button:focus-visible { outline: 2px s
 
 /* -- toolbar -- */
 
-#toolbar {
+#toolbar, #pm-toolbar {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -59,7 +59,7 @@ input:focus, select:focus, textarea:focus, button:focus-visible { outline: 2px s
   background: var(--toolbar);
   border-bottom: 1px solid var(--border);
 }
-#toolbar .sep { width: 1px; align-self: stretch; background: var(--border); margin: 0 4px; }
+#toolbar .sep, #pm-toolbar .sep { width: 1px; align-self: stretch; background: var(--border); margin: 0 4px; }
 #toolbar .help-menu { margin-left: auto; }
 #toolbar .help-menu .menu-items { left: auto; right: 0; min-width: 180px; }
 #toolbar .check { display: inline-flex; align-items: center; gap: 3px; padding: 0 4px; cursor: pointer; user-select: none; }
@@ -85,7 +85,7 @@ input:focus, select:focus, textarea:focus, button:focus-visible { outline: 2px s
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.15);
 }
 .menu.open .menu-items { display: block; }
-.menu-items button, .popup button {
+.menu-items button, .menu-items a, .popup button {
   display: flex;
   justify-content: space-between;
   gap: 16px;
@@ -96,6 +96,8 @@ input:focus, select:focus, textarea:focus, button:focus-visible { outline: 2px s
   text-align: left;
   padding: 4px 14px;
 }
+.menu-items a { box-sizing: border-box; color: inherit; text-decoration: none; font: inherit; cursor: default; }
+.menu-items a:hover { background: var(--accent-soft); }
 .menu-items hr, .popup hr { border: none; border-top: 1px solid var(--border); margin: 4px 0; }
 .key { color: var(--muted); }
 
@@ -188,7 +190,7 @@ input:focus, select:focus, textarea:focus, button:focus-visible { outline: 2px s
 .log-head button { border: none; font-size: 16px; line-height: 1; }
 #log { flex: 1; margin: 0; padding: 4px 10px; overflow: auto; font: 12px/1.35 var(--mono); white-space: pre-wrap; }
 
-#statusbar {
+#statusbar, #pm-statusbar {
   display: flex;
   justify-content: space-between;
   gap: 12px;
@@ -198,8 +200,8 @@ input:focus, select:focus, textarea:focus, button:focus-visible { outline: 2px s
   color: #333;
   white-space: nowrap;
 }
-#status { overflow: hidden; text-overflow: ellipsis; }
-#status.flash { color: var(--danger); }
+#status, #pm-status { overflow: hidden; text-overflow: ellipsis; }
+#status.flash, #pm-status.flash { color: var(--danger); }
 #built-label { color: var(--muted); }
 #log-button { padding: 0 8px; font-size: 11px; }
 .log-head span { display: flex; align-items: center; gap: 8px; }

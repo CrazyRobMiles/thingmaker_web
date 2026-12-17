@@ -248,8 +248,14 @@ function caseProps(form, ctx, c) {
     }));
   }
   const frame = c.style === meta.frameStyle;
+  const tiled = frame && c.frame_type === "tiled";
   if (frame) {
-    if (c.frame_type === "simple") {
+    if (tiled) {
+      form.note("A tiled artwork, lying on its back: its picture is on a plate (the top) printed in tiles, face down, " +
+        "for a picture bigger than the printer's bed. Each tile has a rim round its back, the height deep; the tiles " +
+        "bolt together through blocks across the seams behind the picture (M3 x 20 bolts and M3 nuts), so nothing " +
+        "shows on the front. Make a small one first to try the fit.");
+    } else if (c.frame_type === "simple") {
       form.note("A simple picture frame, lying on its back: its picture is on a plate (the top) that snaps into the " +
         "frame from behind, its front over the plate's edges, with a hook hole in the back of the frame's top rail. " +
         "The height is how far the frame stands out behind the picture. Both print face down.");
@@ -260,11 +266,25 @@ function caseProps(form, ctx, c) {
     }
     const titles = { frame_type: "Type", frame_width: "Frame width", frame_lip: "Over the picture", frame_front: "Front thickness", frame_profile: "Profile" };
     for (const [name, , label, choices] of meta.frameFields) {
+      // (A tiled artwork has no frame.)
+      if (tiled && name !== "frame_type") continue;
       const title = titles[name] || paramLabel(name);
       if (choices) form.row(title, form.combo(choices, c[name], (v) => set(name, v)), label);
       else form.row(title, form.spin(c[name], (v) => set(name, v), { lo: 0.5, hi: 500 }), label);
     }
-    if (c.frame_type === "simple") {
+    if (tiled) {
+      const tip = "How many tiles the picture is printed in, across and down.";
+      form.row("Tiles across", form.spin(c.tiles_across ?? 2, (v) => set("tiles_across", Math.round(v)), { lo: 1, hi: meta.maxTiles, step: 1, decimals: 0, unit: "" }), tip);
+      form.row("Tiles down", form.spin(c.tiles_down ?? 2, (v) => set("tiles_down", Math.round(v)), { lo: 1, hi: meta.maxTiles, step: 1, decimals: 0, unit: "" }), tip);
+      const [w, d] = [(c.width + 2 * c.wall_thickness) / (c.tiles_across ?? 2), (c.depth + 2 * c.wall_thickness) / (c.tiles_down ?? 2)];
+      const bed = (meta.printerBeds || {})[ctx.design.printer || "P1S"];
+      form.row("Each tile", `${fmtG(roundTo(w))} x ${fmtG(roundTo(d))} mm`,
+        bed ? `The ${ctx.design.printer || "P1S"}'s bed is ${bed[0]} x ${bed[1]}mm.` : "");
+      form.add(form.check("Hangers", c.frame_hook !== false, (v) => set("frame_hook", v), {
+        tip: "A keyhole in a block on the back of each top tile's top rim, to hang it on screws or nails with heads up " +
+          "to 7mm across.",
+      }));
+    } else if (c.frame_type === "simple") {
       form.add(form.check("Hook hole", c.frame_hook !== false, (v) => set("frame_hook", v), {
         tip: "A keyhole in the back of the frame's top rail (the top of the picture), to hang it on a screw or nail " +
           "with a head up to 7mm across. The frame needs to be at least 12mm wide.",
@@ -307,9 +327,9 @@ function caseProps(form, ctx, c) {
     // The picture's size: the window in the frame's front, its plate's edges
     // (the wall thickness out from the inside) less the lip over them. It's
     // kept as the case's minimum inside width and depth.
-    const border = c.wall_thickness - c.frame_lip;
-    const tip = "The size of the picture you see, in the window in the frame's front (mm). It's bigger if what's on the " +
-      "back needs more room.";
+    const border = c.wall_thickness - (tiled ? 0 : c.frame_lip);
+    const tip = tiled ? "The size of the picture, all its tiles together (mm)."
+      : "The size of the picture you see, in the window in the frame's front (mm). It's bigger if what's on the back needs more room.";
     form.row("Picture width", form.spin(roundTo(c.width + 2 * border), (v) => set("min_width", Math.max(0, roundTo(v - 2 * border))),
       { lo: 10, hi: 2000, unit: "mm" }), tip);
     form.row("Picture height", form.spin(roundTo(c.depth + 2 * border), (v) => set("min_depth", Math.max(0, roundTo(v - 2 * border))),
@@ -328,7 +348,7 @@ function caseProps(form, ctx, c) {
       form.note("(The picture is turned: this matches its shape as it is in the file, unturned.)");
     }
     const outside = 2 * (c.wall_thickness + meta.fitGap + c.frame_width);
-    form.row("Outside", `${fmtG(roundTo(c.width + outside))} x ${fmtG(roundTo(c.depth + outside))} mm`,
+    if (!tiled) form.row("Outside", `${fmtG(roundTo(c.width + outside))} x ${fmtG(roundTo(c.depth + outside))} mm`,
       "The frame's size, outside edge to outside edge.");
   } else {
     // Its own size, typed in (kept as its minimums: it still grows if what's in it needs more room).
@@ -364,8 +384,11 @@ function caseProps(form, ctx, c) {
     if ((frame || c.own_size) && (name === "min_width" || name === "min_depth")) continue; // (set as the picture's, or the case's, size, above)
     // Only Rounded and Bevelled cases, and frames that aren't flat, have shaped edges.
     if (name === "edge" && !meta.edgeStyles.includes(c.style) && !(frame && c.frame_profile !== "flat")) continue;
+    // (A tiled artwork is only its plate and the rims behind it: nothing else's size counts.)
+    if (tiled && ["wall_thickness", "base_thickness", "edge"].includes(name)) continue;
     if (frame && frameLabels[name]) label = frameLabels[name];
-    if (name === "height") {
+    if (tiled && name === "height") label = "Depth of the tiles' rims behind the picture (mm)";
+    if (name === "height" && !tiled) {
       const tip = "Worked out from what's in it: room for what's on its walls, and for what stands on its floor and hangs " +
         "from its lid, with a little to spare";
       form.add(form.check("Fit height to what's in it", c.fit_height, (v) => set("fit_height", v), { tip }));
@@ -390,11 +413,14 @@ function caseProps(form, ctx, c) {
     });
     form.row("Rotation", form.spin(c.rotation, (v) => set("rotation", v, false), { lo: -360, hi: 360, step: 90, unit: "deg" }));
   }
-  const parts = frame && c.frame_type === "simple" ? ["frame", "picture"]
+  const parts = tiled ? Array.from({ length: (c.tiles_across ?? 2) * (c.tiles_down ?? 2) },
+    (_, i) => `tile_${Math.floor(i / (c.tiles_across ?? 2)) + 1}_${(i % (c.tiles_across ?? 2)) + 1}`)
+    : frame && c.frame_type === "simple" ? ["frame", "picture"]
     : frame ? ["back", "picture", "frame", ...(c.frame_buttons !== false ? ["buttons"] : [])]
     : [...(c.panels ? ["floor", "front", "back", "left", "right"] : ["base"]), "lid"];
   form.note(`Parts: ${parts.map((p) => `${id}.${p}`).join(", ")}`);
-  form.buttons(button("Add device to this case...", () => ctx.addPlacementDialog("device")),
+  // (Nothing goes on a tiled artwork but its picture.)
+  if (!tiled) form.buttons(button("Add device to this case...", () => ctx.addPlacementDialog("device")),
     button("Add subassembly to this case...", () => ctx.addPlacementDialog("subassembly"), { disabled: !meta.subassemblies.length }));
   // (A frame's sides are covered by its frame.)
   if (!frame) decorationProps(form, ctx, id, "around", "outside");

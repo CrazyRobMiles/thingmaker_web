@@ -1,9 +1,8 @@
-// Inlays' clearance, and the inlay test print (lib/inlaytest.js).
+// Inlays' clearance.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { buildParts, check } from "../lib/builder.js";
 import { CaseSpec, Design, Placement } from "../lib/design.js";
-import { CLEARANCES, DEPTHS, inlayTestDesign } from "../lib/inlaytest.js";
 import * as kernel from "../lib/kernel.js";
 
 const quiet = () => {};
@@ -38,18 +37,4 @@ test("an inlay with clearance is that much smaller all round, in a pocket the sa
 
 test("a clearance can't be negative", () => {
   assert.throws(() => stamped(-0.1), /clearance can't be negative/);
-});
-
-test("the inlay test print: a sample for each depth and clearance, on a box with no problems", () => {
-  const design = inlayTestDesign();
-  assert.deepEqual(design.problems(), []);
-  const samples = design.placements.filter((p) => p.params.text_inlay === "yes");
-  assert.equal(samples.length, DEPTHS.length * CLEARANCES.length);
-  for (const depth of DEPTHS) {
-    for (const clearance of CLEARANCES) {
-      assert.equal(samples.filter((p) => p.params.text_depth === depth && p.params.text_clearance === clearance).length, 1);
-    }
-  }
-  // It's saved like any other design.
-  assert.deepEqual(Design.from_dict(design.to_dict()).to_dict(), design.to_dict());
 });

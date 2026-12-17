@@ -401,6 +401,13 @@ export class View {
     const drop = c.join_drop || 0, J = H - drop;
     const B = (x, y, z, w, d, h) => ({ x, y, z, w, d, h });
     const walls = (z, h) => [B(-t, -t, z, W + 2 * t, t, h), B(-t, D, z, W + 2 * t, t, h), B(-t, 0, z, t, D, h), B(W, 0, z, t, D, h)];
+    if (c.frame && c.frame.tiles) {
+      // A tiled artwork: its tiles, each its rims' depth behind the picture.
+      for (const [x0, y0, x1, y1] of c.frame.tiles) {
+        this._box(this.root, B(x0, y0, 0, x1 - x0, y1 - y0, H + lt), cm, COLORS.lid, 0.35, { edges: true });
+      }
+      return;
+    }
     if (c.frame && c.frame.simple) {
       // A simple picture frame: the frame, and the picture's plate snapped into it.
       const f = c.frame;

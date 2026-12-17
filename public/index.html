@@ -6,6 +6,7 @@
 <title>thingmaker</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="poster.css">
 <script type="importmap">
 {
   "imports": {
@@ -33,7 +34,7 @@
       <button type="button" data-action="edit-subassembly">Edit subassembly...</button>
       <button type="button" data-action="import-subassembly" hidden>Import subassembly...</button>
       <hr data-action-group="folder" hidden>
-      <button type="button" data-action="postermaker" hidden title="Turn a picture into a few flat colours, ready to print (opens in a new tab)">Poster maker...</button>
+      <button type="button" data-action="postermaker" hidden title="Turn a picture into a few flat colours, ready to print">Poster maker...</button>
       <button type="button" data-action="fonts" hidden>Fonts...</button>
       <button type="button" data-action="change-folder" hidden>Change folder...</button>
     </div>
@@ -62,8 +63,8 @@
   <div class="menu help-menu" id="help-menu">
     <button type="button" class="menu-button">Help &#9662;</button>
     <div class="menu-items">
+      <a href="tutorial.html" target="_blank" rel="noopener" data-action="tutorial" title="Opens in a tab of its own">Tutorial</a>
       <button type="button" data-action="help">Editor help<span class="key">F1</span></button>
-      <button type="button" data-action="inlay-test">Inlay test print...</button>
       <button type="button" data-action="about">About thingmaker</button>
     </div>
   </div>

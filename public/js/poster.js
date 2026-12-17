@@ -1,24 +1,38 @@
-// The poster maker (postermaker.html, the web version's /postermaker/): a
-// poster's settings (lib/poster.js) - the few flat colours a picture's
-// printed in, picked out by clicking on it - made or changed on a picture
-// from the thingmaker folder, and kept in its posters folder as NAME.json,
-// for any picture decoration to be coloured by.
+// The poster maker: a poster's settings (lib/poster.js) - the few flat
+// colours a picture's printed in, picked out by clicking on it - made or
+// changed on a picture from the thingmaker folder, and kept in its posters
+// folder as NAME.json, for any picture decoration to be coloured by.
+//
+// It's a workspace over the whole of the web version's editor (open()),
+// loaded only when it's first opened. Everything it holds - the picture, the
+// poster worked out from it, its canvases and its page - is let go when it's
+// closed, so the editor's no bigger for having had it open.
 import * as filaments from "/lib/filaments.js";
 import * as poster from "/lib/poster.js";
-import { connect } from "../../static/folder.js";
-import * as dialogs from "./dialogs.js";
-import { el } from "./dialogs.js";
+
+// The editor's dialogs (public/js/dialogs.js), given to open(): this imports
+// nothing of the editor's, so the bundle puts none of the editor in a chunk
+// shared with it.
+let dialogs = null;
+let el = null;
 
 const IMAGE_EXTS = [".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp"];
 const WIDTHS = [400, 600, 800, 1200, 1600];
+// (The picture's kept no wider than this: a poster's never worked out wider,
+// and a phone's photo can be 6000 pixels across, 150 MB once it's decoded.)
+const MAX_WIDTH = Math.max(...WIDTHS);
 const FALLBACK_PALETTE = ["#f0f0f0", "#202020", "#c03030", "#2050c0", "#f0c020", "#30a040", "#ff6a13", "#808080"];
 
-const $ = (s) => document.querySelector(s);
-const pictureCanvas = $("#picture-canvas");
-const posterCanvas = $("#poster-canvas");
+let root = null; // the workspace's page, while it's open
+const $ = (s) => root.querySelector(s);
+let pictureCanvas = null;
+let posterCanvas = null;
 
-const state = {
+const fresh = () => ({
   folder: null, // {handle, name}
+  getFolder: null, // the folder, from the editor: () => Promise of {handle, name}
+  onSaved: null, // what the editor does with a poster when it's saved: (name, filaments) => Promise
+  close: null, // closes the workspace
   bitmap: null, // the picture, full size
   picture: null, // the picture's path in the folder
   name: null, // the poster's name, once it's been saved (or opened)
@@ -33,11 +47,12 @@ const state = {
   dirty: false,
   palette: FALLBACK_PALETTE,
   palettes: [], // the palettes in the palettes folder: [{name, colours: [{colour, type, name}]}...]
-  design: null, // the palette of the design in the editor that opened this, as its printer can print it: {name, colours}
-};
+  design: () => null, // the palette of the design in the editor, as its printer can print it: {name, colours}, or null
+});
+let state = fresh();
 
 function status(text, flash = false) {
-  const s = $("#status");
+  const s = $("#pm-status");
   s.textContent = text;
   s.classList.toggle("flash", flash);
 }
@@ -149,13 +164,13 @@ const LAST_FILAMENTS = "thingmaker-poster-filaments";
 const sameColours = (a, b) => Boolean(a && b) && a.colours.length === b.colours.length &&
   a.colours.every((f, i) => f.colour.toLowerCase() === b.colours[i].colour.toLowerCase());
 
-/** The design's palette, from the address the editor opened this at
-(?palette=NAME&colours=c03030,...&slots=4), or null. */
-function designFilaments(params) {
-  const colours = (params.get("colours") || "").split(",").filter((c) => /^[0-9a-f]{6}$/i.test(c)).map((c) => `#${c.toLowerCase()}`);
+/** The design's palette as the editor gives it ({name, colours: ["#c03030"...],
+slots: how many filaments its printer has}, or null), as filaments. */
+function designFilaments(design) {
+  const colours = design ? design.colours.filter((c) => /^#[0-9a-f]{6}$/i.test(c)).map((c) => c.toLowerCase()) : [];
   if (!colours.length) return null;
-  const name = params.get("palette") || "The design's";
-  const slots = Number(params.get("slots")) || colours.length;
+  const name = design.name || "The design's";
+  const slots = design.slots || colours.length;
   const made = { name, colours: colours.map((colour) => ({ colour, type: "", name: "" })) };
   const kept = state.palettes.find((p) => p.name === name);
   // (Its filaments' names, if it's as it is in the palettes folder. Those its printer has no slots for aren't used.)
@@ -164,7 +179,7 @@ function designFilaments(params) {
 
 /** The filaments a new poster starts with: the design's, or the last chosen here, or none. */
 function startingFilaments() {
-  if (state.design) return state.design;
+  if (state.design()) return state.design();
   let last = null;
   try {
     last = localStorage.getItem(LAST_FILAMENTS);
@@ -236,12 +251,7 @@ const matchName = (difference) => (difference < CLOSE ? "close match" : differen
 // -- opening and saving --
 
 function showNames() {
-  $("#file-name").textContent = `${state.picture || "no picture"}  \u2014  poster: ${state.name || "new (not saved yet)"}`;
-  const url = new URL(location.href);
-  if (state.picture) url.searchParams.set("image", state.picture);
-  if (state.name) url.searchParams.set("poster", state.name);
-  else url.searchParams.delete("poster");
-  history.replaceState(null, "", url);
+  $("#pm-file-name").textContent = `${state.picture || "no picture"}  \u2014  poster: ${state.name || "new (not saved yet)"}`;
 }
 
 /** Work on the picture at `path` (with the poster as it is). */
@@ -252,16 +262,23 @@ async function openPicture(path) {
     return false;
   }
   try {
-    state.bitmap = await createImageBitmap(found[1]);
+    let bitmap = await createImageBitmap(found[1]);
+    if (bitmap.width > MAX_WIDTH) {
+      const full = bitmap;
+      bitmap = await createImageBitmap(full, { resizeWidth: MAX_WIDTH, resizeQuality: "high" });
+      full.close();
+    }
+    if (state.bitmap) state.bitmap.close();
+    state.bitmap = bitmap;
   } catch (e) {
     status(`Can't read ${found[0]}: ${e.message}`, true);
     return false;
   }
   state.picture = found[0];
   state.image = null;
-  $("#empty").hidden = true;
-  $("#save").disabled = false;
-  $("#save-as").disabled = false;
+  $("#pm-empty").hidden = true;
+  $("#pm-save").disabled = false;
+  $("#pm-save-as").disabled = false;
   showNames();
   update();
   return true;
@@ -354,9 +371,8 @@ async function save({ asNew = false } = {}) {
   state.name = name;
   state.dirty = false;
   showNames();
-  const told = tellEditor();
-  status(`Saved the poster ${name} (${state.recipe.colours.length} colours)` +
-    (told ? "" : " - choose it as a picture's Poster in thingmaker"));
+  status(`Saved the poster ${name} (${state.recipe.colours.length} colours)`);
+  await tellEditor();
   return true;
 }
 
@@ -366,57 +382,27 @@ async function keepChanges() {
     "Go on", "Cancel");
 }
 
-/** The thingmaker editor that opened this tab, if it's still open. */
-function editor() {
-  try {
-    return window.opener && !window.opener.closed && window.opener.location.origin === location.origin ? window.opener : null;
-  } catch (e) {
-    return null; // (not thingmaker's)
-  }
+/** Tell the editor the poster's saved (it uses it where it was asked for):
+with the filaments it's printed in, and the colours of those it uses. */
+async function tellEditor() {
+  const f = state.recipe.filaments;
+  compute();
+  const used = f && state.result ? [...new Set(state.result.filaments.filter((m, i) => m && state.result.counts[i]).map((m) => poster.hex(m.rgb)))] : [];
+  if (state.onSaved) await state.onSaved(state.name, f && { name: f.name, colours: f.colours.map((c) => c.colour), used });
 }
 
-/** Tell the editor that opened this tab the poster's saved (it uses it
-where it was asked for). Whether there was one to tell. */
-function tellEditor() {
-  const tab = editor();
-  if (tab) {
-    // (With the filaments it's printed in, and the colours of those it uses.)
-    const f = state.recipe.filaments;
-    compute();
-    const used = f && state.result ? [...new Set(state.result.filaments.filter((m, i) => m && state.result.counts[i]).map((m) => poster.hex(m.rgb)))] : [];
-    tab.postMessage({ type: "thingmaker-poster-saved", name: state.name, picture: state.picture,
-      filaments: f && { name: f.name, colours: f.colours.map((c) => c.colour), used } }, location.origin);
-  }
-  return Boolean(tab);
-}
-
-/** Back to the editor: saving the poster first if it's changed (or
-leaving it), then closing this tab - or, if it wasn't opened from the
-editor, going to it here. */
+/** Back to the editor: saving the poster first if it's changed (or leaving it). */
 async function back() {
   if (state.dirty && state.recipe.colours.length) {
     const choice = await dialogs.modal("Save the poster?", () => ({
-      body: el("div", { class: "note" }, `Save the poster ${state.name || ""} before going back to thingmaker?`),
+      body: el("div", { class: "note" }, `Save the poster ${state.name || ""} before going back to the design?`),
       buttons: [["Cancel", null], ["Don't save", "leave"], ["Save", "save", "primary"]],
     }));
     if (!choice) return;
     if (choice === "save" && !(await save())) return;
-    state.dirty = false;
   }
-  const home = new URL("../", location.href).href;
-  const tab = editor();
-  if (!tab) {
-    location.href = home;
-    return;
-  }
-  tab.focus();
-  window.close();
-  // (Still here a moment later: the browser wouldn't close it - go to the editor in it.)
-  setTimeout(() => {
-    location.href = home;
-  }, 500);
+  state.close();
 }
-
 
 // -- working it out --
 
@@ -457,8 +443,8 @@ function compute() {
 function draw() {
   const p = state.result;
   if (!p) return;
-  const view = $("#view").value;
-  const highlight = $("#highlight").checked && state.selected >= 0 ? state.selected : null;
+  const view = $("#pm-view").value;
+  const highlight = $("#pm-highlight").checked && state.selected >= 0 ? state.selected : null;
   pictureCanvas.hidden = view === "poster";
   posterCanvas.hidden = view === "picture";
   const put = (canvas, data) => canvas.getContext("2d").putImageData(new ImageData(data, p.width, p.height), 0, 0);
@@ -519,7 +505,7 @@ function clicked(e) {
   state.dirty = true;
   update({ now: true });
   const m = state.result.filaments[state.selected];
-  if (m) status(`${$("#status").textContent}. Printed in ${filamentName(m.slot)}: ${matchName(m.difference)}`);
+  if (m) status(`${$("#pm-status").textContent}. Printed in ${filamentName(m.slot)}: ${matchName(m.difference)}`);
 }
 
 // -- undo --
@@ -547,8 +533,8 @@ function forgetHistory() {
 }
 
 function showHistory() {
-  $("#undo").disabled = !state.undo.length;
-  $("#redo").disabled = !state.redo.length;
+  $("#pm-undo").disabled = !state.undo.length;
+  $("#pm-redo").disabled = !state.redo.length;
 }
 
 /** Undo (or, `back` false, redo) the last change. */
@@ -799,9 +785,9 @@ function filamentSection() {
       : "Choose what's loaded in the printer to see the poster in those colours."),
     f && kept && !sameColours(kept, f) ? el("div", { class: "note" }, `The palette ${kept.name} has changed since. `,
       el("button", { type: "button", onclick: () => useFilaments(kept) }, "Use it as it is now")) : null,
-    state.design && !sameColours(state.design, f)
-      ? el("div", { class: "note" }, `The design is printed in ${state.design.name}. `,
-      el("button", { type: "button", onclick: () => useFilaments(state.design) }, "Use the design's")) : null,
+    state.design() && !sameColours(state.design(), f)
+      ? el("div", { class: "note" }, `The design is printed in ${state.design().name}. `,
+      el("button", { type: "button", onclick: () => useFilaments(state.design()) }, "Use the design's")) : null,
   ];
 }
 
@@ -810,7 +796,7 @@ function setting(label, input, tip) {
 }
 
 function renderSide() {
-  const side = $("#side");
+  const side = $("#pm-side");
   const r = state.recipe;
   if (!state.bitmap) {
     side.replaceChildren(el("div", { class: "note" }, "Open a picture from the images folder to start."));
@@ -863,64 +849,138 @@ function renderSide() {
       ...num("speck", 0, 2000, 5, "Merge patches smaller than this (pixels) into what's round them - too small to print", "Smallest patch")));
 }
 
-// -- start --
+// -- opening and closing the workspace --
 
-async function start() {
-  for (const c of [pictureCanvas, posterCanvas]) c.addEventListener("click", clicked);
-  $("#open").addEventListener("click", choosePicture);
-  $("#open-poster").addEventListener("click", choosePoster);
-  $("#save").addEventListener("click", () => save());
-  $("#save-as").addEventListener("click", () => save({ asNew: true }));
-  $("#back").addEventListener("click", back);
-  $("#undo").addEventListener("click", () => undo());
-  $("#redo").addEventListener("click", () => undo(false));
-  showHistory();
-  $("#view").addEventListener("change", draw);
-  $("#highlight").addEventListener("change", draw);
-  document.addEventListener("keydown", (e) => {
-    const key = e.key.toLowerCase();
-    if ((e.ctrlKey || e.metaKey) && key === "s") {
+const PAGE = `<header id="pm-toolbar">
+  <b class="title">Poster maker</b>
+  <button type="button" id="pm-open" title="Work on another picture from the images folder (the poster stays as it is - try it on several)">Open picture...</button>
+  <button type="button" id="pm-open-poster" title="Change a poster from the posters folder, or start a new one">Open poster...</button>
+  <button type="button" id="pm-save" class="primary" disabled title="Save the poster in the posters folder (Ctrl+S): every picture coloured by it changes">Save poster</button>
+  <button type="button" id="pm-save-as" disabled title="Save the poster under another name, leaving the one it was">Save as...</button>
+  <span class="sep"></span>
+  <button type="button" id="pm-undo" disabled title="Undo the last change to the poster (Ctrl+Z)">Undo</button>
+  <button type="button" id="pm-redo" disabled title="Redo what was undone (Ctrl+Y)">Redo</button>
+  <span class="sep"></span>
+  <label>View <select id="pm-view">
+    <option value="both">Picture and poster</option>
+    <option value="picture">Picture</option>
+    <option value="poster">Poster</option>
+  </select></label>
+  <label title="Grey out all but the selected colour in the poster"><input type="checkbox" id="pm-highlight"> Show the selected colour</label>
+  <span id="pm-file-name"></span>
+  <span class="spacer"></span>
+  <button type="button" id="pm-back" class="primary" title="Back to the design (saving the poster first, if you like)">Done</button>
+</header>
+<main id="pm-main">
+  <div id="pm-views">
+    <div class="empty" id="pm-empty">Open a picture to make a poster of it: a few flat colours, ready to print.</div>
+    <canvas id="pm-picture-canvas" hidden></canvas>
+    <canvas id="pm-poster-canvas" hidden></canvas>
+  </div>
+  <aside id="pm-side"></aside>
+</main>
+<footer id="pm-statusbar"><span id="pm-status">Ready</span></footer>`;
+
+function onKey(e) {
+  const key = e.key.toLowerCase();
+  // (Not while a dialog's open: it has its own keys.)
+  if (document.querySelector("#modal-root > *")) return;
+  if ((e.ctrlKey || e.metaKey) && key === "s") {
+    e.preventDefault();
+    save();
+  }
+  // (In a text box, its own undo.)
+  const typing = e.target.closest && e.target.closest("input[type=text], input[type=number], textarea");
+  if ((e.ctrlKey || e.metaKey) && !typing) {
+    if (key === "z" && !e.shiftKey) {
       e.preventDefault();
-      save();
+      undo();
+    } else if (key === "y" || (key === "z" && e.shiftKey)) {
+      e.preventDefault();
+      undo(false);
     }
-    // (In a text box, its own undo.)
-    const typing = e.target.closest && e.target.closest("input[type=text], input[type=number], textarea");
-    if ((e.ctrlKey || e.metaKey) && !typing && !document.querySelector("#modal-root > *")) {
-      if (key === "z" && !e.shiftKey) {
-        e.preventDefault();
-        undo();
-      } else if (key === "y" || (key === "z" && e.shiftKey)) {
-        e.preventDefault();
-        undo(false);
-      }
-    }
-    if (key === "escape" && state.picking >= 0) {
-      stopPicking();
-      status("Resampling stopped");
-      renderSide();
-    }
-  });
-  window.addEventListener("beforeunload", (e) => {
-    if (state.dirty) e.preventDefault();
-  });
-  renderSide();
-  state.folder = await connect();
-  await loadPalette();
-  await loadPalettes();
-  // (?image=PATH&poster=NAME: the picture, and the poster to change - a new one if there's none.)
-  const params = new URL(location.href).searchParams;
-  state.design = designFilaments(params);
-  if (params.get("poster")) await openPoster(params.get("poster"));
-  else state.recipe = poster.recipe({ picture: params.get("image") || "", filaments: startingFilaments() });
-  const picture = params.get("image") || state.recipe.picture;
-  if (picture) await openPicture(picture);
-  showNames();
-  if (state.bitmap) {
-    status(state.name ? `The poster ${state.name} on ${state.picture}` : `Click on ${state.picture} to pick the poster's colours`);
+  }
+  if (key === "escape" && state.picking >= 0) {
+    stopPicking();
+    status("Resampling stopped");
+    renderSide();
   }
 }
 
-start().catch((e) => {
-  console.error(e);
-  status(`Can't start: ${e.message}`, true);
-});
+function onUnload(e) {
+  if (state.dirty) e.preventDefault();
+}
+
+/** Whether the poster maker's open. */
+export const isOpen = () => Boolean(root);
+
+/** Open the poster maker over the page, in the thingmaker folder `folder()`
+gives ({handle, name}), with the editor's `dialogs`: on the picture at `image` and the
+poster named `name` (a new one if there's none), told the design's
+palette by `design()` (designFilaments()), and calling `onSaved(name,
+filaments)` each time the poster's saved. Resolves when it's closed again
+(Done), having let go of everything it held. */
+export async function open({ folder, dialogs: theirs, image = null, name = null, design = () => null, onSaved = null }) {
+  if (root) return;
+  dialogs = theirs;
+  el = theirs.el;
+  state = fresh();
+  state.design = () => designFilaments(design());
+  state.onSaved = onSaved;
+  state.getFolder = folder;
+  root = el("div", { class: "postermaker", role: "dialog", "aria-label": "Poster maker" });
+  root.innerHTML = PAGE;
+  document.body.append(root);
+  document.body.classList.add("postermaker-open");
+  pictureCanvas = $("#pm-picture-canvas");
+  posterCanvas = $("#pm-poster-canvas");
+  for (const c of [pictureCanvas, posterCanvas]) c.addEventListener("click", clicked);
+  $("#pm-open").addEventListener("click", choosePicture);
+  $("#pm-open-poster").addEventListener("click", choosePoster);
+  $("#pm-save").addEventListener("click", () => save());
+  $("#pm-save-as").addEventListener("click", () => save({ asNew: true }));
+  $("#pm-back").addEventListener("click", back);
+  $("#pm-undo").addEventListener("click", () => undo());
+  $("#pm-redo").addEventListener("click", () => undo(false));
+  $("#pm-view").addEventListener("change", draw);
+  $("#pm-highlight").addEventListener("change", draw);
+  document.addEventListener("keydown", onKey);
+  window.addEventListener("beforeunload", onUnload);
+  const closed = new Promise((resolve) => {
+    state.close = () => {
+      clearTimeout(pending);
+      document.removeEventListener("keydown", onKey);
+      window.removeEventListener("beforeunload", onUnload);
+      document.body.classList.remove("postermaker-open", "picking");
+      // (Let go of the picture and the canvases' pixels now, not whenever they're collected.)
+      if (state.bitmap) state.bitmap.close();
+      for (const c of [pictureCanvas, posterCanvas]) {
+        c.width = 0;
+        c.height = 0;
+      }
+      root.remove();
+      root = pictureCanvas = posterCanvas = null;
+      state = fresh();
+      resolve();
+    };
+  });
+  showHistory();
+  renderSide();
+  try {
+    state.folder = await state.getFolder();
+    await loadPalette();
+    await loadPalettes();
+    if (name) await openPoster(name);
+    else state.recipe = poster.recipe({ picture: image || "", filaments: startingFilaments() });
+    const picture = image || state.recipe.picture;
+    if (picture) await openPicture(picture);
+    showNames();
+    if (state.bitmap) {
+      status(state.name ? `The poster ${state.name} on ${state.picture}` : `Click on ${state.picture} to pick the poster's colours`);
+    }
+  } catch (e) {
+    console.error(e);
+    status(`Can't start: ${e.message}`, true);
+  }
+  return closed;
+}

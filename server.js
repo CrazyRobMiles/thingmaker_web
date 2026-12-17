@@ -22,6 +22,8 @@ import * as catalogue from "./lib/catalogue.js";
 import { Design, DesignError } from "./lib/design.js";
 import * as kernel from "./lib/kernel.js";
 import * as subassemblies from "./lib/subassemblies.js";
+import { tutorialPage } from "./lib/tutorial.js";
+import { VERSION } from "./public/js/version.js";
 
 const ROOT = subassemblies.REPO_ROOT;
 const PUBLIC_DIR = path.join(ROOT, "public");
@@ -307,9 +309,17 @@ async function handle(req, res) {
     if (req.method !== "GET") return fail(res, "not found", 404);
     // Static files: the page, three.js, and the maths shared with the server.
     const pathname = decodeURIComponent(url.pathname);
+    // (Help > Tutorial: made from the README each time, so it's never behind it.)
+    if (pathname === "/tutorial.html") {
+      return send(res, 200, tutorialPage(fs.readFileSync(path.join(ROOT, "README.md"), "utf8"), { version: VERSION }), TYPES[".html"]);
+    }
     let file;
     let base = PUBLIC_DIR;
     if (pathname === "/") file = path.join(PUBLIC_DIR, "index.html");
+    else if (pathname.startsWith("/docs/images/")) {
+      base = path.join(ROOT, "docs", "images");
+      file = path.join(ROOT, pathname);
+    }
     else if (pathname.startsWith("/vendor/three/")) {
       base = THREE_DIR;
       file = path.join(THREE_DIR, pathname.slice("/vendor/three/".length));

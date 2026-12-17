@@ -7,8 +7,8 @@ the computer they run on (see static/).
     node tools/build-static.mjs [OUTPUT_FOLDER]
 
 The editor page is the Node version's (public/), with static/api.js in place
-of public/js/api.js, and the poster maker (public/postermaker.html) is at
-postermaker/; the design model, builder and the rest are lib/, using
+of public/js/api.js (the poster maker, public/js/poster.js, is in app.js's
+bundle, in a chunk of its own); the design model, builder and the rest are lib/, using
 lib/files-browser.js for files. The example designs, subassemblies and
 pictures go in examples/, for setting up an empty folder with, and the fonts
 in fonts/ (free ones, standing in for Windows') in fonts/, for the web
@@ -18,6 +18,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as esbuild from "esbuild";
+import { tutorialPage } from "../lib/tutorial.js";
+import { VERSION } from "../public/js/version.js";
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const OUT = path.resolve(process.argv[2] || path.join(ROOT, "site"));
@@ -54,21 +56,6 @@ const result = await esbuild.build({
   minify: true,
   sourcemap: true,
   metafile: true,
-  logLevel: "warning",
-});
-
-// The poster maker: bundled on its own, so the editor's chunks stay as they are.
-await esbuild.build({
-  entryPoints: { poster: path.join(ROOT, "public", "js", "poster.js") },
-  outdir: JS,
-  bundle: true,
-  format: "esm",
-  platform: "browser",
-  target: ["chrome110", "edge110"],
-  external: ["node:*"],
-  plugins: [swap],
-  minify: true,
-  sourcemap: true,
   logLevel: "warning",
 });
 
@@ -122,29 +109,31 @@ const css = fs.readFileSync(path.join(ROOT, "public", "style.css"));
 const cssName = `style-${hashOf(css)}.css`;
 fs.writeFileSync(path.join(OUT, cssName), css);
 
+// (The poster maker's, which app.js loads, with its own code, when it's first opened.)
+const posterCss = fs.readFileSync(path.join(ROOT, "public", "poster.css"));
+const posterCssName = `poster-${hashOf(posterCss)}.css`;
+fs.writeFileSync(path.join(OUT, posterCssName), posterCss);
+
 // The page: the Node version's, without the import map (it's all bundled).
 let page = fs.readFileSync(path.join(ROOT, "public", "index.html"), "utf8")
   .replace(/<script type="importmap">[\s\S]*?<\/script>\n/, "");
-for (const [from, to] of [[`src="js/app.js"`, `src="js/${appName}"`], [`href="style.css"`, `href="${cssName}"`]]) {
+for (const [from, to] of [[`src="js/app.js"`, `src="js/${appName}"`], [`href="style.css"`, `href="${cssName}"`],
+  [`href="poster.css"`, `href="${posterCssName}"`]]) {
   if (!page.includes(from)) throw new Error(`index.html has no ${from}`);
   page = page.replace(from, to);
 }
 fs.writeFileSync(path.join(OUT, "index.html"), page);
 
-// The poster maker, at postermaker/ (its page names its script and styles).
-const posterName = hashName("poster");
-const posterCss = fs.readFileSync(path.join(ROOT, "public", "poster.css"));
-const posterCssName = `poster-${hashOf(posterCss)}.css`;
-fs.writeFileSync(path.join(OUT, posterCssName), posterCss);
-let posterPage = fs.readFileSync(path.join(ROOT, "public", "postermaker.html"), "utf8");
-for (const [from, to] of [[`src="js/poster.js"`, `src="../js/${posterName}"`], [`href="style.css"`, `href="../${cssName}"`],
-  [`href="poster.css"`, `href="../${posterCssName}"`], [`href="favicon.svg"`, `href="../favicon.svg"`]]) {
-  if (!posterPage.includes(from)) throw new Error(`postermaker.html has no ${from}`);
-  posterPage = posterPage.replace(from, to);
-}
+// The poster maker was a page of its own, at postermaker/, before 1.27: it's
+// in the editor now, so an address kept for it goes there.
 fs.mkdirSync(path.join(OUT, "postermaker"), { recursive: true });
-fs.writeFileSync(path.join(OUT, "postermaker", "index.html"), posterPage);
+fs.writeFileSync(path.join(OUT, "postermaker", "index.html"),
+  `<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=../"><title>thingmaker</title><a href="../">thingmaker</a>\n`);
 fs.copyFileSync(path.join(ROOT, "public", "favicon.svg"), path.join(OUT, "favicon.svg"));
+
+// Help > Tutorial: the README's tutorial part (lib/tutorial.js), and its pictures.
+fs.writeFileSync(path.join(OUT, "tutorial.html"), tutorialPage(fs.readFileSync(path.join(ROOT, "README.md"), "utf8"), { version: VERSION }));
+fs.cpSync(path.join(ROOT, "docs", "images"), path.join(OUT, "docs", "images"), { recursive: true });
 // (GitHub Pages otherwise runs the site through Jekyll.)
 fs.writeFileSync(path.join(OUT, ".nojekyll"), "");
 

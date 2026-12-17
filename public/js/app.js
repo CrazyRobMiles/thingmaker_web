@@ -269,7 +269,7 @@ inlays going with the part they're in. */
 function owner(partId) {
   const parent = partId.split(".deco.")[0];
   const c = state.design.cases.find((x) => ["base", "lid", "floor", "front", "back", "left", "right", "foot1", "foot2"]
-    .some((p) => parent === `${x.id}.${p}`));
+    .some((p) => parent === `${x.id}.${p}`) || parent.startsWith(`${x.id}.tile_`));
   if (c) return ["case", c.id];
   const p = allPlacements().find((x) => parent.startsWith(x.id + "."));
   return p ? ["placement", p.id] : null;
@@ -510,26 +510,49 @@ async function loadFilaments() {
   }
 }
 
-// The poster maker's tab, and what a poster saved in it is for: {window,
-// use(path)} - a decoration's picture to change to it, or null.
-let posterMaker = null;
+// Whether the poster maker's open (it's over the whole page).
+let posterMaker = false;
 
-/** Open the poster maker in a tab of its own (the web version's
-postermaker/): on the picture at `file` and the poster named `name`, if
-they're given, and told the filaments the design's printed in; `use(name)` puts the poster in the design when it's saved. */
-function openPosterMaker(file, name = null, use = null) {
-  const url = new URL("postermaker/", location.href);
-  if (file) url.searchParams.set("image", file);
-  if (name) url.searchParams.set("poster", name);
-  const palette = state.design && state.design.palette;
-  if (palette) {
-    url.searchParams.set("palette", palette.name);
-    url.searchParams.set("colours", palette.colours.map((c) => c.slice(1)).join(","));
-    url.searchParams.set("slots", String(filamentSlots()));
+/** Open the poster maker (public/js/poster.js, loaded the first time it's
+wanted) over the editor: on the picture at `file` and the poster named
+`name`, if they're given, and told the filaments the design's printed in;
+`use(name)` puts the poster in the design when it's saved. When it's
+closed, the posters and palettes are read again (it may have made some). */
+async function openPosterMaker(file, name = null, use = null) {
+  if (posterMaker) return;
+  posterMaker = true;
+  hideContextMenu();
+  try {
+    const maker = await busy(import("./poster.js"), "Opening the poster maker...");
+    const design = () => {
+      const palette = state.design && state.design.palette;
+      return palette ? { name: palette.name, colours: palette.colours, slots: filamentSlots() } : null;
+    };
+    await maker.open({ folder: api.folderHandle, dialogs, image: file, name, design, onSaved: (saved, filaments) => posterSaved(saved, filaments, use) });
+  } catch (e) {
+    await dialogs.message("Can't open the poster maker", e.message);
+  } finally {
+    posterMaker = false;
   }
-  const tab = window.open(url.href, "thingmaker-postermaker");
-  posterMaker = tab ? { window: tab, use } : null;
-  if (tab) tab.focus();
+  await loadPosters();
+  await loadPalettes();
+  forgetPreviews();
+  rebuildProps_();
+}
+
+/** A poster saved in the poster maker: in the list of posters, everything
+it colours shown afresh, and (`use`) used where it was asked for. */
+async function posterSaved(name, filaments, use) {
+  forgetPreviews();
+  state.liveSnapshot = null;
+  await loadPosters();
+  if (use) {
+    await use(name);
+    status(`Using the poster ${name}`, 8000);
+    await loadPalettes(); // (it may have kept a new one)
+    await offerFilaments(name, filaments);
+  }
+  refresh();
 }
 
 /** How many filaments the design's printer has. */
@@ -575,28 +598,8 @@ async function loadPosters() {
   }
 }
 
-// A poster saved in a poster maker: in the list of posters, and everything
-// it colours shown afresh - and, from the one opened for a picture, used
-// there. (From any of thingmaker's poster makers: one opened before this
-// page was reloaded, say, is still this page's.)
-window.addEventListener("message", async (e) => {
-  if (e.origin !== location.origin || !e.data || e.data.type !== "thingmaker-poster-saved") return;
-  forgetPreviews();
-  state.liveSnapshot = null;
-  await loadPosters();
-  const name = String(e.data.name);
-  const mine = posterMaker && e.source === posterMaker.window;
-  if (mine && posterMaker.use) {
-    await posterMaker.use(name);
-    status(`Using the poster ${name}`, 8000);
-    await loadPalettes(); // (it may have kept a new one)
-    await offerFilaments(name, e.data.filaments);
-  } else status(`Saved the poster ${name} - choose it as a picture's Poster to use it`, 8000);
-  refresh();
-});
-
 // Back in this tab: the posters and palettes read again, in case one's been made
-// or changed elsewhere (in a poster maker opened on its own, say).
+// or changed elsewhere (in another tab's poster maker, say).
 document.addEventListener("visibilitychange", async () => {
   if (document.hidden || !state.design) return;
   const before = JSON.stringify([state.posters, state.palettes]);
@@ -881,7 +884,8 @@ function typing() {
 }
 
 document.addEventListener("keydown", (e) => {
-  if (document.querySelector(".modal-backdrop")) return;
+  // (The poster maker, while it's open, has the keys.)
+  if (document.querySelector(".modal-backdrop") || posterMaker) return;
   const ctrl = e.ctrlKey || e.metaKey;
   const key = e.key.toLowerCase();
   if (e.key === "Escape") hideContextMenu();
@@ -973,20 +977,6 @@ async function newDesign() {
     if (await nameIsFree(name)) break;
   }
   await resetState(await busy(api.post("/api/new", { name, withCase: true }), "Making the design..."), null);
-}
-
-/** The inlay test print (lib/inlaytest.js), as a new design: a box whose walls are covered in inlaid samples, each
-a different depth and clearance, to print and see which fill their pockets flush. */
-async function inlayTest() {
-  if (!(await confirmDiscard())) return;
-  await resetState(await busy(api.post("/api/inlaytest"), "Making the inlay test..."), null);
-  await dialogs.message("Inlay test print",
-    "A box whose walls are covered in inlaid samples (W#8, in red), to find how deep to cut an inlay and how much " +
-    "clearance to leave round it so it prints flush, with nothing standing proud of the surface.\n\n" +
-    "Each wall is one depth, written along its top: front 0.4mm, right 0.6mm, back 0.8mm, left 1mm. Along each " +
-    "wall the samples have 0, 0.05, 0.1, 0.15 and 0.2mm clearance round the inlay, written under each.\n\n" +
-    "Build it and print the base (the lid is plain), with the samples in a second filament. Then set the best " +
-    "depth and clearance on your own designs' text and pictures (Depth and Clearance).");
 }
 
 async function designsDir() {
@@ -1351,8 +1341,9 @@ const ACTIONS = {
   undo, redo, "add-case": addCaseDialog, "add-hinge": addHingeDialog,
   "add-device": () => addPlacementDialog("device"), "add-subassembly": () => addPlacementDialog("subassembly"),
   delete: deleteSelected, build, fit, "earlier-versions": earlierVersions, about: () => dialogs.aboutDialog(),
-  "inlay-test": inlayTest,
   help: () => helpDialog({ web: Boolean(api.changeFolder) }),
+  // (A link: the browser opens it in a tab of its own. It's made from the README, by lib/tutorial.js.)
+  tutorial: () => {},
 };
 // The web version's own commands (choosing the folder it works in, and
 // putting fonts in it).
@@ -1390,7 +1381,7 @@ if (api.changeFolder) {
     view3d.forgetStls();
     refresh();
   };
-  // The poster maker (public/postermaker.html), in a tab of its own.
+  // The poster maker (public/js/poster.js), over the editor.
   ACTIONS.postermaker = () => openPosterMaker(null);
   for (const b of document.querySelectorAll('[data-action="change-folder"], [data-action="fonts"], [data-action="import-design"], ' +
     '[data-action="import-subassembly"], [data-action="postermaker"], [data-action-group="folder"]')) b.hidden = false;

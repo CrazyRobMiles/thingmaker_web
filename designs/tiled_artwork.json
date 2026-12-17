@@ -1,0 +1,48 @@
+{
+  "format": "thingmaker-design",
+  "version": 2,
+  "name": "Tiled artwork",
+  "cases": [
+    {
+      "id": "art",
+      "style": "Frame",
+      "width": 196.0,
+      "depth": 146.0,
+      "height": 12.0,
+      "lid_height": 5.0,
+      "wall_thickness": 2.0,
+      "base_thickness": 2.0,
+      "lid_thickness": 2.0,
+      "edge": 3.0,
+      "min_width": 196.0,
+      "min_depth": 146.0,
+      "frame_type": "tiled",
+      "frame_width": 12.0,
+      "frame_lip": 5.0,
+      "frame_front": 3.0,
+      "frame_profile": "bevelled",
+      "tiles_across": 2.0,
+      "tiles_down": 2.0,
+      "position": [
+        -48.0,
+        -33.0,
+        0.0
+      ],
+      "rotation": 0.0,
+      "decorations": {
+        "top": {
+          "image": {
+            "file": "images/landscape.png",
+            "style": "fill",
+            "colours": 3.0,
+            "palette": "#96cdf0 #f5c020 #1e5a28",
+            "detail": 0.3
+          }
+        }
+      }
+    }
+  ],
+  "hinges": [],
+  "devices": [],
+  "subassemblies": []
+}

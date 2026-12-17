@@ -257,6 +257,13 @@ export function folderName() {
   return folder ? folder.name : "";
 }
 
+/** The folder thingmaker is working in: {handle, name} (the poster maker
+works in it directly). */
+export async function folderHandle() {
+  await ready();
+  return folder;
+}
+
 /** Choose another folder (or confirm this one), and start again on it. */
 export async function changeFolder() {
   const chosen = await connect({ change: true });
