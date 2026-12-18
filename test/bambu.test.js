@@ -125,6 +125,34 @@ test("case parts are in filament 1 and inlays in one per colour, or the one thei
   });
 });
 
+test("a case can be printed in another filament: its parts are, and an inlay in it is the case's own colour", () => {
+  for (const colouring of ["inlays", "painted"]) {
+    const design = decorated({ text: { filament: "3" }, image: { filament: "2" }, stamp: { text_filament: "2" } });
+    design.colouring = colouring;
+    design.cases[0].filament = 3;
+    // (It's kept in the file, and read back.)
+    assert.equal(Design.from_dict(design.to_dict()).cases[0].filament, 3);
+    kernel.scope(() => {
+      const [shapes] = buildParts(design, { log: quiet });
+      const f = bambu.filaments(design, Object.keys(shapes));
+      assert.deepEqual([f["main.base"], f["main.lid"], f["main.base.deco.front.text"], f["main.base.deco.bottom.image"]], [3, 3, 3, 2]);
+      const { files, parts } = read(bambu.project(design, shapes).bytes);
+      assert.equal(parts.find((p) => p.name === "main.base").filament, 3);
+      // (And so is the object it's in: Bambu Studio prints what isn't painted in the object's filament.)
+      const settings = strFromU8(files["Metadata/model_settings.config"]);
+      assert.match(settings, /<object id="\d+">\s*<metadata key="name" value="main\.base"\/>\s*<metadata key="extruder" value="3"\/>/);
+      if (colouring === "painted") {
+        // (The text, in the case's own filament, isn't painted: only the picture is, in 2.)
+        const model = Object.entries(read(bambu.project(design, shapes).bytes).files).filter(([n]) => n.startsWith("3D/Objects/"))
+          .map(([, data]) => strFromU8(data)).join("");
+        const codes = new Set([...model.matchAll(/paint_color="([0-9A-F]+)"/g)].map((m) => m[1]));
+        assert.deepEqual([...codes], [bambu.paintCode(2)]);
+      }
+    });
+  }
+  assert.throws(() => new CaseSpec("c", { filament: 0 }), /filament must be a filament number/);
+});
+
 test("a picture in several colours takes the filaments its setting lists, in turn", () => {
   const design = decorated({ image: { style: "blocks", columns: 16, colours: 3, leave_out: "none", filament: "5 6 7" } });
   kernel.scope(() => {

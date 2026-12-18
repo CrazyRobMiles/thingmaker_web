@@ -384,7 +384,11 @@ function rebuildTree() {
   const cases = item(`Things (${d.cases.length})`, null, "The cases, and the devices and subassemblies on each");
   const caseList = el("ul");
   for (const c of d.cases) {
-    const ci = item(`${c.id} - ${c.style} ${fmtG(c.width)} x ${fmtG(c.depth)} x ${fmtG(c.height)}`, ["case", c.id]);
+    // (A Round or Oval case's size across its curve: lib/curved.js.)
+    const tenth = (v) => fmtG(Math.round(v * 10) / 10);
+    const size = c.style === "Round" ? `${tenth(Math.hypot(c.width, c.depth))} x ${tenth(Math.hypot(c.width, c.depth))}`
+      : c.style === "Oval" ? `${tenth(c.width * Math.SQRT2)} x ${tenth(c.depth * Math.SQRT2)}` : `${fmtG(c.width)} x ${fmtG(c.depth)}`;
+    const ci = item(`${c.id} - ${c.style} ${size} x ${fmtG(c.height)}`, ["case", c.id]);
     const sub = el("ul");
     for (const p of state.view.placements) {
       if (p.case === c.id) sub.append(item(`${p.id} - ${p.kind} ${p.type} on ${p.surface} (${p.mount})`, ["placement", p.id]));

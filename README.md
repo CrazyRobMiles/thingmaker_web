@@ -72,6 +72,59 @@ work back](#getting-work-back)).
 Clicking something selects it, and right-clicking a surface adds things to
 it.
 
+### The design's own settings
+
+A few settings belong to the whole design, not to any one thing in it:
+what it's called, the printer it's for, how its colours are made, and the
+filaments it's printed in. Click **Design: ...** at the top of the design
+tree to see them.
+![The design's settings](docs/images/design-settings.png)
+
+- **Name**: what the design's called. **Save** offers it as the file name
+  the first time, and until the design's saved, what Build makes goes in
+  `output/<name>/`. Saved under another name, the design takes that name.
+- **Printer**: the Bambu Lab printer Build's project is set up for, its bed
+  and its filaments.
+  - **P1S**: four filaments, a 256 x 256mm bed.
+  - **H3C**: eight filaments, a 330 x 320mm bed.
+
+  When you build, the log warns you if a part's too big for the bed, or
+  needs more filaments than the printer has.
+- **Colour rendering**: how text and pictures are coloured in the Bambu Studio
+  project.
+  - **Inlays**: each colour is a part of its own, set into a pocket cut
+    into the case.
+  - **Painted**: each part is one piece, with its colours painted on its
+    surface, as Bambu Studio's own colour painting does.
+
+  See [Inlaid or painted colours](#inlaid-or-painted-colours) for how to
+  choose.
+
+- **Filament palette**: the filaments loaded in your printer, slot 1 first, shown as
+  a row of numbered colours. Slots past what the printer has are greyed
+  out. Every colour in a picture or text is printed in the nearest of these
+  filaments, so the editor and the Bambu Studio project show it as it will
+  print.
+  - **From a 3MF...** reads the filaments from a Bambu Studio project. In
+    Bambu Studio, sync the filaments with your printer, save the project,
+    then choose that `.3mf`. The palette is kept in your folder's
+    `palettes/`, to use again.
+  - **Make default** makes the palette the one every new design starts
+    with. **Delete** removes it from `palettes/`; the design keeps its own
+    copy of the colours.
+
+![The palette](docs/images/design-palette.png)
+
+Each case is printed in filament 1 to start with. To print a case in
+another of the palette's colours, click the case and choose its
+**Filament**, just under **Style**: click a colour, or pick its number. A
+colour in a picture or text that's printed in the case's filament comes
+out exactly the case's colour, so a picture's background can match the
+case it's on.
+
+
+![A case's filament](docs/images/case-filament.png)
+
 ## Your first thing: a small box
 
 A box with a lid is the place to start. You'll make one, put a Raspberry Pi
@@ -86,6 +139,9 @@ Pico in it, write on the lid and print it.
    - **MusicBox**: rounded upright corners.
    - **Square**.
    - **Rounded** or **Bevelled**: every outside edge shaped by **Edge**.
+   - **Round** or **Oval**: a curved wall right round what's in the box,
+     with text and pictures round it if you like (see
+     [Round and oval boxes](#round-and-oval-boxes)).
 4. Tick **Size set by hand** and type the size you want inside the box.
    Leave it unticked and the box grows to fit whatever you put in it.
 5. Set the **height**, the walls' thickness and the lid's skirt as you like.
@@ -203,12 +259,13 @@ save it under another name.
 
 What you can choose for the colours:
 
-- **Printer** and **Palette**, in the design's own properties (click the
+- **Printer** and **Filament palette**, in the design's own properties (click the
   design at the top of the tree). These say how many filaments there are
-  and which colours they are. Filament 1 is the box's colour, and the
-  picture is printed in the nearest of the others. See
+  and which colours they are. The box is printed in filament 1, unless you
+  choose another with the box's own **Filament** setting, and each of the
+  picture's colours in the nearest filament. See
   [Filaments, palettes and your printer](#filaments-palettes-and-your-printer).
-- **Colours**, also in the design's properties: **Inlays** (each colour a
+- **Colour rendering**, also in the design's properties: **Inlays** (each colour a
   part of its own, set into a pocket) or **Painted** (one piece, its
   colours painted on its surface). See
   [Inlaid or painted colours](#inlaid-or-painted-colours).
@@ -276,9 +333,15 @@ Click the design at the top of the tree for its own properties:
 - **Printer**: a Bambu Lab **P1S** (four filaments, a 256 x 256mm bed) or
   **H3C** (eight filaments, 330 x 320mm). The Bambu Studio project is set up
   for it.
-- **Palette**: the filaments the design is printed in, slot 1 first. Slot 1
-  is the case's own colour, and pictures and text are printed in the nearest
-  of the others. Palettes are kept in your folder's `palettes/`.
+- **Filament palette**: the filaments the design is printed in, slot 1 first. A case
+  is printed in slot 1 unless its own **Filament** setting picks another
+  (click the case: it's under **Style**). Pictures and text are printed in
+  the nearest filament to each of their colours, so a colour of theirs that
+  matches the case's filament comes out the case's colour. Palettes are
+  kept in your folder's `palettes/`.
+- A picture's **Colour** setting is only for an **outline** picture, the
+  one colour it's drawn in; it's only shown then. To change the case's
+  colour, choose its **Filament**.
 - **From a 3MF...** makes a palette from what's loaded in your printer. In
   Bambu Studio, sync the filaments with the printer and save the project,
   then choose that `.3mf`. **Make default** makes a palette the one new
@@ -291,7 +354,7 @@ Click the design at the top of the tree for its own properties:
 
 ### Inlaid or painted colours
 
-The design's **Colours** setting says how the Bambu Studio project colours
+The design's **Colour rendering** setting says how the Bambu Studio project colours
 its text and pictures:
 
 - **Inlays** (the default): each colour is a part of its own, set into a
@@ -482,8 +545,8 @@ Help menu: **Editor help (F1)**, a pop-up guide to all this
 - The panel on the right shows the design tree (untick an item to hide it
   in the view), the selected thing's settings, and the problems list (click
   a problem to select what it's about). Click the design at the top of the
-  tree for its own settings - its name, **Printer**, **Colours** and
-  **Palette**; under it, **Things** lists the cases, each with the devices
+  tree for its own settings - its name, **Printer**, **Colour rendering** and
+  **Filament palette**; under it, **Things** lists the cases, each with the devices
   and subassemblies on it, and **Hinges** the hinges.
 - The real parts are rebuilt a moment after every change, and shown in
   place of the layout (with see-through lids). **Build** writes the STL
@@ -504,7 +567,8 @@ Build output goes to `output/<design file name>/` (named after the design until 
 - `print/<design file name>.3mf` is a Bambu Studio project of the same parts,
   ready to slice: each printed part is a model of its own, on a plate of its
   own, with its decorations' and stamps' inlays already in place as parts of
-  it. The case parts are set to filament 1, and each inlay to the filament
+  it. The case parts are set to their case's **Filament** (`filament` in
+  the case, 1 unless it says otherwise; only written when it isn't 1), and each inlay to the filament
   (AMS slot) its text or picture's **filament** setting gives - for a
   picture in several colours, one number for each of its colours in turn
   (e.g. `2 3 4`). Without that, an inlay goes to the filament of the
@@ -522,7 +586,7 @@ Build output goes to `output/<design file name>/` (named after the design until 
   filaments than the printer has, or a part too big for its bed, is a
   warning. Each Build replaces this
   file, so save a project you've changed in the slicer under another name.
-- **Colours: inlays or painted.** A design's **Colours** (in its
+- **Colour rendering: inlays or painted.** A design's **Colour rendering** (in its
   properties, beside Printer; `colouring` in the file) says how the project
   colours its text and pictures. **Inlays** (the default): as above, each
   colour a part of its own set in a pocket. **Painted**: each printed part is
@@ -546,9 +610,9 @@ Build output goes to `output/<design file name>/` (named after the design until 
   its filament. The STLs in `print/` are still the part and its inlays
   apart (the part's pockets as drawn, the inlays that hair bigger), and the
   editor shows a painted design as it shows inlays.
-- **Palettes.** A design's **Palette** (in its properties; `palette` in the
+- **Palettes.** A design's **Filament palette** (in its properties; `palette` in the
   file, `{name, colours}`) is the filaments' colours it's printed in, slot 1
-  first: slot 1 is the case's colour. The project's filaments are given its
+  first: a case is printed in slot 1 unless its `filament` says another. The project's filaments are given its
   colours, and its printer uses as many of them as it has filaments - the
   first four of eight on a P1S, all eight on an H3C (others are shown
   greyed). A text's colour can be picked from them, a new picture is
@@ -635,7 +699,8 @@ A design is a JSON file that lists:
   edge rounded, radius `edge`) or `Bevelled` (every outside edge bevelled
   at 45 degrees, `edge` in from each face). On Rounded and Bevelled cases
   the joint between base and lid stays square, and the problems list warns
-  if the edges leave less than 1mm of wall. A `Frame` is a picture frame
+  if the edges leave less than 1mm of wall. `Round` and `Oval` cases have a
+  curved wall (see Round and oval boxes). A `Frame` is a picture frame
   (see Picture frames).
 - **hinges**: knuckle hinges joining two cases along an edge. The second
   case is positioned by the hinge at its open angle.
@@ -836,6 +901,39 @@ wedges), and `bolt_head_diameter`/`bolt_head_height` (slots in the lids for
 the bolts' heads). Every build swings each hinge through its range and
 reports any overlap.
 
+### Round and oval boxes
+
+A **Round** or **Oval** case has a curved wall. What's in it is laid out in
+a rectangle on its floor and lid, just as in any other case, and the wall
+goes round that rectangle through its corners: a circle for a Round case,
+an ellipse the rectangle's shape for an Oval one. So whatever fits the
+rectangle fits the box.
+
+- **Size:** the panel shows the inside size across the curve: a Round
+  case's diameter, or an Oval case's width and depth. With **Size set by
+  hand**, that's the size you type in, and the minimum width and depth
+  (`min_width`, `min_depth` in the file) are measured across the curve
+  too. A Round or Oval case is always its own size: it doesn't share its
+  width and depth with the design's other cases.
+- **Devices** go on the floor or the lid. Nothing goes on the curved wall,
+  and the problems list says if something's on one, but a device's
+  openings still cut out through the wall wherever they meet it.
+- **Decorations** go on the lid and the floor, fitted to the whole curved
+  face and stopping 1mm in from its edge, and right round the wall in a
+  band: click the case and use **Band round the wall**. The band is the
+  wall unrolled, so text and pictures go round it without being stretched.
+  It's centred on the side you choose (front, right, back or left), and its
+  ends meet on the side opposite. There are no decorations on the wall's
+  sides one by one.
+- **The lid** pushes on over the step round the top of the base's wall,
+  with no screws. Tick **Snap fit** and it snaps on instead: a ridge runs
+  right round the inside of the lid's skirt, unbroken, and clicks into a
+  groove round the base's wall (the same size of ridge and groove as a
+  straight-sided box's; see Snap fit).
+- A curved case can't have bolted-together panels, a stand or a hinge:
+  panels and a stand are switched off when a case is made Round or Oval,
+  and the problems list says if a hinge joins one.
+
 ### Where the lid meets the base
 
 The lid is its top and a skirt (**Lid skirt height**, `lid_height`) that
@@ -856,7 +954,8 @@ to; a decoration on a wall carries on across the lid's sides.
 
 Square, MusicBox, Rounded and Bevelled cases have four M3 retaining screws
 holding the lid on, into nuts in sockets on the inside of the base's wall;
-the lid needs to be at least about 5mm tall for them.
+the lid needs to be at least about 5mm tall for them. Round and Oval cases
+have none: their lids push on, or snap on with a snap fit.
 
 The nuts are optional: untick **Nuts on the lid's screws** for a case
 (`"screw_nuts": false`, only written when it's off) and the nuts' blocks
@@ -874,7 +973,9 @@ reaching 0.25mm past the face of the base's stepped wall into a groove
 grooves carry on 3mm further, so the corners stay stiff. The groove goes
 into the inner half of the wall, so the walls need to be at least 2.7mm
 thick, and the lid at least 3mm tall; the problems list says if not. It
-works with every style that has retaining screws, and with panel cases.
+works with every style that has retaining screws, and with panel cases. On
+a Round or Oval case there are no corners: the ridge and its groove go
+right round, unbroken.
 
 ### Stands
 
@@ -1047,7 +1148,8 @@ Round a MusicBox or Rounded case's rounded upright corners it's bent round
 them; round a Bevelled case's it's folded at the bevels - either way
 exactly, nothing stretched. It can't be cut deeper than the corners are
 round (5mm on a MusicBox, `edge` on a Rounded case), or it'd fold up on
-itself. The band is on top of the walls' own decorations (they're left out
+itself. Round a Round or Oval case it follows the curved wall all the way
+round. The band is on top of the walls' own decorations (they're left out
 where its text and picture are), and stamps are on top of the band. A
 frame's sides are covered by its frame, so it has none.
 

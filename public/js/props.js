@@ -163,7 +163,7 @@ function designProps(form, ctx) {
     "The Bambu Lab printer Build's Bambu Studio project (print/<design file name>.3mf) is set up for: its bed, filaments and settings");
   const colourings = ctx.meta.colourings || ["inlays"];
   const colouringNames = { inlays: "Inlays", painted: "Painted" };
-  form.row("Colours", form.combo(colourings.map((c) => [c, colouringNames[c] || c]), ctx.design.colouring || colourings[0],
+  form.row("Colour rendering", form.combo(colourings.map((c) => [c, colouringNames[c] || c]), ctx.design.colouring || colourings[0],
     (v) => ctx.change({ op: "set_colouring", colouring: v })),
     "How the Bambu Studio project colours text and pictures. Inlays: each colour a part of its own, set in a pocket " +
     "(Clearance and Depth apply). Painted: each part one piece with the colours painted on its surface, as Bambu Studio's " +
@@ -200,9 +200,10 @@ function paletteProps(form, ctx) {
     const chosen = palettes.find((p) => p.name === name);
     return ctx.change({ op: "set_palette", palette: chosen ? { name: chosen.name, colours: chosen.colours.map((c) => c.colour) } : null });
   };
-  form.row("Palette", form.combo(names, current ? current.name : NO_PALETTE, (v) => (v === NO_PALETTE || palettes.some((p) => p.name === v)) && choose(v)),
-    "The filaments' colours the design is printed in (in the palettes folder). Filament 1 is the case's; inlays go to the " +
-    "filament nearest their colour. A printer with fewer filaments uses only the first of them.");
+  form.row("Filament palette", form.combo(names, current ? current.name : NO_PALETTE, (v) => (v === NO_PALETTE || palettes.some((p) => p.name === v)) && choose(v)),
+    "The filaments' colours the design is printed in (in the palettes folder). A case is printed in filament 1 unless its " +
+    "Filament setting picks another; text and pictures go to the filament nearest each of their colours. A printer with " +
+    "fewer filaments uses only the first of them.");
   const slots = printerSlots(ctx);
   const filaments = el("div", { class: "filaments" });
   if (current) {
@@ -235,7 +236,23 @@ function caseProps(form, ctx, c) {
   form.heading(`Case ${id}`);
   form.row("Id", form.line(id, (t) => ctx.rename(id, t)));
   form.row("Style", form.combo(meta.caseStyles, c.style, (v) => set("style", v)));
-  if ((meta.screwStyles || []).includes(c.style)) {
+  {
+    // The filament its own parts are printed in: its colour, from the design's palette.
+    const colours = paletteColours(ctx);
+    const slots = Math.max(printerSlots(ctx), c.filament || 1);
+    const choices = Array.from({ length: slots }, (_, i) => [String(i + 1), colours[i] ? `${i + 1}: ${colours[i]}` : String(i + 1)]);
+    const pick = colours.map((colour, i) => {
+      const b = el("button", { type: "button", class: `swatch pick${i + 1 === (c.filament || 1) ? " chosen" : ""}`,
+        style: `background:${colour}`, title: `Filament ${i + 1}: ${colour}` });
+      b.addEventListener("click", () => set("filament", i + 1));
+      return b;
+    });
+    form.row("Filament", [form.combo(choices, String(c.filament || 1), (v) => set("filament", Number(v))),
+      ...(pick.length ? [el("span", { class: "picks" }, ...pick)] : [])],
+      "The filament (AMS slot) the case itself is printed in, so its colour: one of the design's palette. Its text and " +
+      "pictures are in their own filaments; a colour of theirs printed in this one matches the case.");
+  }
+  if ((meta.screwStyles || []).includes(c.style) || (meta.curvedStyles || []).includes(c.style)) {
     form.add(form.check("Snap fit", !!c.snap_fit, (v) => set("snap_fit", v), {
       tip: "Hold the lid on with ridges round the inside of its sides that snap into grooves round the base's walls, " +
         "instead of retaining screws (as the wordsearch clock's case does). The walls need to be at least 2.7mm thick.",
@@ -249,6 +266,18 @@ function caseProps(form, ctx, c) {
   }
   const frame = c.style === meta.frameStyle;
   const tiled = frame && c.frame_type === "tiled";
+  // A Round or Oval case (lib/curved.js): its inside size across the curve, through the corners of the rectangle
+  // what's in it is laid out in.
+  const curved = (meta.curvedStyles || []).includes(c.style);
+  const round = c.style === "Round";
+  const tenth = (v) => Math.round(v * 10) / 10;
+  const across = !curved ? null : round ? Array(2).fill(Math.hypot(c.width, c.depth)) : [c.width * Math.SQRT2, c.depth * Math.SQRT2];
+  if (curved) {
+    form.note(`${round ? "A round" : "An oval"} box. What's in it is laid out in a rectangle on its floor and lid, and its ` +
+      `wall goes round that, through the rectangle's corners. Nothing goes on its curved wall, but a device's ` +
+      "openings still cut out through it, and text and pictures can go right round it (Band round the wall). The lid " +
+      "is a push fit, with no screws, or snaps on with Snap fit.");
+  }
   if (frame) {
     if (tiled) {
       form.note("A tiled artwork, lying on its back: its picture is on a plate (the top) printed in tiles, face down, " +
@@ -294,7 +323,7 @@ function caseProps(form, ctx, c) {
         "in. Untick them to hold it in some other way.",
     }));
   }
-  if (!frame && meta.standFields) {
+  if (!frame && !curved && meta.standFields) {
     // A stand (lib/stand.js): feet on one wall, for it to stand up on, leaning back.
     const titles = { stand: "Stands on", stand_tilt: "Leans back", stand_reach: "Feet reach back", stand_height: "Feet up the back",
       stand_width: "Feet width", stand_inset: "Feet in from ends" };
@@ -310,7 +339,7 @@ function caseProps(form, ctx, c) {
       form.row(`  ${titles[name]}`, form.spin(c[name], (v) => set(name, v), { lo, hi, step: name === "stand_tilt" ? 1 : 0.5, unit }), label);
     }
   }
-  if (!frame) form.add(form.check("Bolted-together panels", !!c.panels, (v) => set("panels", v), {
+  if (!frame && !curved) form.add(form.check("Bolted-together panels", !!c.panels, (v) => set("panels", v), {
     tip: "Make the base from a floor and four walls, printed flat and bolted together with M3 bolts, butt jointed " +
       "with fillets along the inside of the joints - so devices can be fitted to each panel before it goes together. The bolts go into blocks inside " +
       "the walls, which what's in the case is kept clear of. The lid stays one piece.",
@@ -355,13 +384,31 @@ function caseProps(form, ctx, c) {
     form.add(form.check("Size set by hand", !!c.own_size, async (v) => {
       if (v) {
         // (Starting from the size it is now.)
-        await set("min_width", c.width);
-        await set("min_depth", c.depth);
+        await set("min_width", curved ? Math.ceil(across[0] * 10 - 1e-6) / 10 : c.width);
+        await set("min_depth", curved ? Math.ceil(across[1] * 10 - 1e-6) / 10 : c.depth);
       }
       return set("own_size", v);
     }, { tip: "Give this case a width and depth of its own, typed in - for an empty box, or one bigger than what's in it " +
       "needs. Otherwise every case gets the width and depth the largest one needs." }));
-    if (c.own_size) {
+    if (curved && c.own_size) {
+      const tip = `This case's inside ${round ? "diameter" : "size across the oval"} (mm). If what's placed in it needs ` +
+        "more room, it's made bigger.";
+      if (round) {
+        form.row("Inside diameter", form.spin(tenth(across[0]), async (v) => { await set("min_width", v); return set("min_depth", v); },
+          { lo: 1, hi: 2000 }), tip);
+      } else {
+        form.row("Inside width", form.spin(tenth(across[0]), (v) => set("min_width", v), { lo: 1, hi: 2000 }), tip);
+        form.row("Inside depth", form.spin(tenth(across[1]), (v) => set("min_depth", v), { lo: 1, hi: 2000 }), tip);
+      }
+      if (across[0] > c.min_width + 0.01 || across[1] > (round ? c.min_width : c.min_depth) + 0.01) {
+        form.note(`(Bigger than set: what's in it needs ${round ? `${fmtG(tenth(across[0]))}mm across` : `${fmtG(tenth(across[0]))} x ${fmtG(tenth(across[1]))}mm`}.)`);
+      }
+    } else if (curved) {
+      form.row(round ? "Inside diameter" : "Inside width x depth", round ? `${fmtG(tenth(across[0]))} mm`
+        : `${fmtG(tenth(across[0]))} x ${fmtG(tenth(across[1]))} mm`,
+        "Worked out from what's placed in it: the curve round the rectangle it needs (" +
+        `${fmtG(tenth(c.width))} x ${fmtG(tenth(c.depth))}mm).`);
+    } else if (c.own_size) {
       const tip = "This case's inside size (mm). If what's placed in it needs more room, it's made bigger.";
       form.row("Inside width", form.spin(c.width, (v) => set("min_width", v), { lo: 1, hi: 2000 }), tip);
       form.row("Inside depth", form.spin(c.depth, (v) => set("min_depth", v), { lo: 1, hi: 2000 }), tip);
@@ -382,6 +429,11 @@ function caseProps(form, ctx, c) {
     if (name === "width" || name === "depth") continue;
     if (frame && (name === "lid_height" || name === "join_drop")) continue; // (no skirt on a frame's plate)
     if ((frame || c.own_size) && (name === "min_width" || name === "min_depth")) continue; // (set as the picture's, or the case's, size, above)
+    // (A Round or Oval case's minimums are across its curve; a Round one's one diameter.)
+    if (curved && name === "min_depth" && round) continue;
+    if (curved && name === "min_width") label = round ? "Minimum inside diameter (mm); 0 = just fit what's placed in it"
+      : "Minimum inside width, across the oval (mm); 0 = just fit what's placed in it";
+    if (curved && name === "min_depth") label = "Minimum inside depth, across the oval (mm); 0 = just fit what's placed in it";
     // Only Rounded and Bevelled cases, and frames that aren't flat, have shaped edges.
     if (name === "edge" && !meta.edgeStyles.includes(c.style) && !(frame && c.frame_profile !== "flat")) continue;
     // (A tiled artwork is only its plate and the rims behind it: nothing else's size counts.)
@@ -401,7 +453,7 @@ function caseProps(form, ctx, c) {
     form.row(name === "edge" ? "Edge" : label.split(" (mm)")[0], form.spin(c[name], (v) => set(name, v),
       { lo: minimum ? 0 : 0.5, hi: 2000 }), label);
   }
-  if (!frame && !c.own_size) {
+  if (!frame && !c.own_size && !curved) {
     form.note("Width and depth follow what's placed in the cases (all cases but picture frames, and those sized by hand, share them); " +
       "a minimum of 0 means just fit it.");
   }
@@ -569,6 +621,10 @@ function surfaceProps(form, ctx, caseId, name, mount) {
   const c = view.cases.find((x) => x.id === caseId);
   const s = c.surfaces.find((x) => x.name === name && x.mount === mount);
   form.heading(`${caseId}: ${name} surface, ${mount}`);
+  if (!s) {
+    form.note("This case is round or oval: nothing goes on its curved wall. Use its floor or its lid.");
+    return;
+  }
   form.note(`${fmtG(s.width)} x ${fmtG(s.height)} mm, ${fmtG(s.thickness)} mm thick, on part ${s.part}.`);
   // What's on it, either side - devices go inside whichever side was clicked.
   const here = view.placements.filter((p) => p.case === caseId && p.surface === name)
@@ -601,11 +657,18 @@ function surfaceProps(form, ctx, caseId, name, mount) {
 function decorationProps(form, ctx, caseId, name, mount) {
   const c = ctx.design.cases.find((x) => x.id === caseId);
   if (name === "around") {
-    form.heading("Band round the walls");
-    form.note("Text and a picture engraved in a band right round the outside of the walls, carrying on round the corners, " +
-      "each optionally inlaid in other colours. They're centred on the middle of the wall chosen below, and the band's two " +
-      "ends meet in the middle of the wall opposite it; Across moves them round the case (to the right, as seen from " +
-      "outside). The band is on top of the walls' own decorations.");
+    const curvedCase = (ctx.meta.curvedStyles || []).includes(c.style);
+    form.heading(curvedCase ? "Band round the wall" : "Band round the walls");
+    if (curvedCase) {
+      form.note("Text and a picture engraved in a band right round the outside of the curved wall, each optionally inlaid " +
+        "in other colours. They're centred on the side chosen below, and the band's two ends meet on the side opposite it; " +
+        "Across moves them round the case (to the right, as seen from outside).");
+    } else {
+      form.note("Text and a picture engraved in a band right round the outside of the walls, carrying on round the corners, " +
+        "each optionally inlaid in other colours. They're centred on the middle of the wall chosen below, and the band's two " +
+        "ends meet in the middle of the wall opposite it; Across moves them round the case (to the right, as seen from " +
+        "outside). The band is on top of the walls' own decorations.");
+    }
     form.row("Centred on", form.combo(["front", "right", "back", "left"], c.band_centre || "front",
       (v) => ctx.change({ op: "set", kind: "case", id: caseId, field: "band_centre", value: v })),
       "The wall the band's text and picture are centred on: a picture fitted right round the case has its middle there, " +
@@ -650,6 +713,8 @@ function layerFields(form, ctx, kind, settings, set, owner, preview) {
     const [fieldName, dflt, label, choices] = field;
     // (Shown with the picture's colours, below.)
     if (fieldName === "palette" || fieldName === "mapping") continue;
+    // (Only an outline is drawn in one colour, from a threshold: the others' colours are the picture's own.)
+    if (kind === "image" && ["colour", "threshold", "invert"].includes(fieldName) && settings.style !== "outline") continue;
     // (A poster's colours are its own, however many: Colours doesn't count.)
     if (kind === "image" && fieldName === "colours" && settings.poster) continue;
     // (Nor does Match, if the poster's matched to filaments already.)

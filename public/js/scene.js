@@ -420,6 +420,28 @@ export class View {
       if (showLid) this._box(this.root, B(-t, -t, H, W + 2 * t, D + 2 * t, lt), cm, COLORS.lid, 0.35, { edges: true });
       return;
     }
+    if (c.curved) {
+      // A Round or Oval case: its floor and lid as the rectangle what's in it is laid out in (to click on, to add to
+      // them), and its curved wall drawn round them, at the floor, the join and the top. Its wall isn't clickable:
+      // nothing goes on it.
+      this._box(this.root, B(0, 0, -bt, W, D, bt), cm, COLORS.base, 1.0, { edges: true });
+      if (showLid) this._box(this.root, B(0, 0, H, W, D, lt), cm, COLORS.lid, 0.35, { edges: true });
+      const [a, b] = c.curved;
+      const ring = (z, grow) => {
+        const pts = [];
+        for (let i = 0; i < 96; i++) {
+          const angle = (2 * Math.PI * i) / 96;
+          pts.push(new THREE.Vector3(W / 2 + (a / 2 + grow) * Math.cos(angle), D / 2 + (b / 2 + grow) * Math.sin(angle), z));
+        }
+        const line = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: COLORS.edges }));
+        line.matrixAutoUpdate = false;
+        line.matrix.copy(cm);
+        this.root.add(line);
+      };
+      for (const z of [-bt, 0, J]) for (const grow of [0, t]) ring(z, grow);
+      if (showLid) for (const grow of [0, t]) ring(H + lt, grow);
+      return;
+    }
     this._box(this.root, B(-t, -t, -bt, W + 2 * t, D + 2 * t, bt), cm, COLORS.base, 1.0, { edges: true });
     if (c.frame) {
       // A picture frame: its back (a tray), the picture's plate on it, and
